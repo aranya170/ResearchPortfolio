@@ -1,5 +1,5 @@
 const db = require("../config/db");
-const { createTransporter, mailConfig } = require("../lib/mailer");
+const { mailConfig, sendOwnerMail } = require("../lib/mailer");
 
 const EMAIL_RE = /^[^\s@<>"',;()\\]+@[^\s@<>"',;()\\]+\.[a-z]{2,}$/i;
 const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
@@ -42,14 +42,10 @@ exports.submitContactMessage = async (req, res) => {
   }
 
   // Email notification is best-effort; the message is already stored.
-  const transporter = createTransporter();
-  if (transporter) {
-    const { sender, receiver } = mailConfig();
+  if (mailConfig().configured) {
     const displayName = name.replace(/[\r\n"'\\<>]/g, "").trim() || "Visitor";
-    transporter
-      .sendMail({
-        from: `"${displayName} (Portfolio)" <${sender}>`,
-        to: receiver,
+    sendOwnerMail({
+        fromName: `${displayName} (Portfolio)`,
         replyTo: email,
         subject: `[Portfolio] Message from ${displayName}`,
         text: `New message from your portfolio contact form.\n\nName: ${name}\nEmail: ${email}\n\n${message}\n`,

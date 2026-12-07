@@ -207,6 +207,38 @@ test("uploads are stored in the database and served back inert", async () => {
   assert.equal(seeded.status, 200);
 });
 
+test("email goes through Resend's HTTPS API (works where SMTP is blocked)", async () => {
+  const realFetch = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).startsWith("https://api.resend.com/")) {
+      sent.push({ auth: init.headers.Authorization, body: JSON.parse(init.body) });
+      return new Response(JSON.stringify({ id: "test-id" }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    return realFetch(url, init);
+  };
+  process.env.RESEND_API_KEY = "re_test_key";
+  process.env.RECEIVER_EMAIL = "owner@example.com";
+  try {
+    const t = await call("POST", "/admin/test-email");
+    assert.equal(t.status, 200, JSON.stringify(t.body));
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].auth, "Bearer re_test_key");
+    assert.deepEqual(sent[0].body.to, ["owner@example.com"]);
+    assert.match(sent[0].body.from, /^Portfolio System <onboarding@resend\.dev>$/);
+
+    await call("POST", "/contact", { name: "Visitor", email: "visitor@example.com", message: "Hello there" }, null);
+    await new Promise((r) => setTimeout(r, 50)); // notification is sent in the background
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1].body.reply_to, "visitor@example.com");
+    assert.match(sent[1].body.html, /Hello there/);
+  } finally {
+    globalThis.fetch = realFetch;
+    process.env.RESEND_API_KEY = "";
+    process.env.RECEIVER_EMAIL = "";
+  }
+});
+
 test("reset requires the password", async () => {
   assert.equal((await call("POST", "/admin/reseed", { password: "wrong" })).status, 403);
 });

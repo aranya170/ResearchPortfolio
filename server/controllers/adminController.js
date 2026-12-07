@@ -5,7 +5,7 @@ const content = require("../db/content");
 const { initDatabase } = require("../db/initDb");
 const { audit } = require("../lib/audit");
 const v = require("../lib/validate");
-const { createTransporter, mailConfig } = require("../lib/mailer");
+const { mailConfig, sendOwnerMail } = require("../lib/mailer");
 
 const { t } = v;
 
@@ -80,24 +80,31 @@ exports.reseedDatabase = handle("reset content", async (req, res) => {
 });
 
 exports.testEmailDelivery = handle("send test email", async (req, res) => {
-  const transporter = createTransporter();
-  const { receiver, sender } = mailConfig();
-  if (!transporter) {
-    return res.status(400).json({ success: false, message: "Email is not configured on the server (GMAIL_USER / GMAIL_PASS or SMTP_*)." });
+  const cfg = mailConfig();
+  if (!cfg.configured) {
+    return res.status(400).json({
+      success: false,
+      message: "Email is not configured on the server. Set RESEND_API_KEY and RECEIVER_EMAIL (or SMTP settings on a host that allows SMTP).",
+    });
   }
   try {
-    await transporter.sendMail({
-      from: `"Portfolio System" <${sender}>`,
-      to: receiver,
+    await sendOwnerMail({
+      fromName: "Portfolio System",
       subject: "Test email: portfolio notifications are working",
-      text: `This is a test email from your portfolio backend.\n\nTime: ${new Date().toISOString()}`,
+      text: `This is a test email from your portfolio backend (sent via ${cfg.via}).\n\nTime: ${new Date().toISOString()}`,
     });
   } catch (err) {
     console.error("Test email failed:", err.message);
-    return res.status(502).json({ success: false, message: "The mail server rejected the test email. Check the server logs." });
+    const blocked = cfg.via === "smtp" && /timeout|ETIMEDOUT|ENETUNREACH|ECONNREFUSED/i.test(err.message);
+    return res.status(502).json({
+      success: false,
+      message: blocked
+        ? "Couldn't reach the mail server. Your host may block SMTP (Render's free plan does); use RESEND_API_KEY instead."
+        : `Sending failed: ${err.message}`,
+    });
   }
   audit(req, "email.test");
-  return res.json({ success: true, message: "Test email sent." });
+  return res.json({ success: true, message: `Test email sent to ${cfg.receiver}.` });
 });
 
 exports.getAuditLog = handle("load activity", async (req, res) => {

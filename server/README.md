@@ -32,7 +32,7 @@ copied into the database, and an admin account is created from `ADMIN_USERNAME` 
 | --- | --- |
 | `DATABASE_URL` | the Neon connection string from step 1 |
 | `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | first boot only; 12+ character password |
-| `GMAIL_USER`, `GMAIL_PASS`, `RECEIVER_EMAIL` | optional, for contact-form emails |
+| `RESEND_API_KEY`, `RECEIVER_EMAIL` | optional, for contact-form emails. Render's free plan blocks SMTP, so use a free [Resend](https://resend.com) API key; `RECEIVER_EMAIL` must be the email your Resend account uses. |
 
 3. After the first successful deploy, delete `ADMIN_PASSWORD` in Render → Environment.
 
