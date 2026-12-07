@@ -1,0 +1,427 @@
+const bcrypt = require("bcryptjs");
+const { db, now, getStatus } = require("../config/db");
+const content = require("../db/content");
+const { initDatabase } = require("../db/initDb");
+const { audit } = require("../lib/audit");
+const v = require("../lib/validate");
+const { createTransporter, mailConfig } = require("../lib/mailer");
+
+const { t } = v;
+
+// Wraps a handler so validation errors become 400s and nothing internal leaks on 500s.
+const handle = (label, fn) => async (req, res) => {
+  try {
+    return await fn(req, res);
+  } catch (err) {
+    if (err instanceof v.ValidationError) return res.status(400).json({ success: false, message: err.message });
+    console.error(`${label} error:`, err);
+    return res.status(500).json({ success: false, message: `Failed to ${label}` });
+  }
+};
+
+const notFound = (res, what) => res.status(404).json({ success: false, message: `${what} not found` });
+const parseId = (raw) => {
+  const id = Number(raw);
+  if (!Number.isInteger(id) || id < 1) throw new v.ValidationError("Invalid id");
+  return id;
+};
+
+// Builds "a = ?, b = ?" + values from a validated partial object.
+function setClause(fields, extra = {}) {
+  const all = { ...fields, ...extra };
+  const keys = Object.keys(all);
+  return { sql: keys.map((k) => `${k} = ?`).join(", "), values: keys.map((k) => all[k]) };
+}
+
+// ==================== DASHBOARD ====================
+exports.getStats = handle("get stats", (req, res) => {
+  const count = (sql) => db.prepare(sql).get().c;
+  const lastLogin = db
+    .prepare(
+      `SELECT created_at, ip FROM audit_log WHERE action = 'login.success' AND user_id = ?
+       ORDER BY id DESC LIMIT 1 OFFSET 1`
+    )
+    .get(req.user.id);
+  const failedLogins24h = count(
+    `SELECT COUNT(*) c FROM audit_log WHERE action IN ('login.failed','login.locked') AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')`
+  );
+  return res.json({
+    success: true,
+    data: {
+      database: getStatus(),
+      mailer: { configured: mailConfig().configured },
+      projectsCount: count("SELECT COUNT(*) c FROM projects"),
+      experienceCount: count("SELECT COUNT(*) c FROM experiences"),
+      timelineCount: count("SELECT COUNT(*) c FROM timeline_events"),
+      techStackCount: count("SELECT COUNT(*) c FROM tech_stack"),
+      unreadMessagesCount: count("SELECT COUNT(*) c FROM contact_messages WHERE is_read = 0"),
+      totalMessagesCount: count("SELECT COUNT(*) c FROM contact_messages"),
+      security: { previousLogin: lastLogin || null, failedLogins24h },
+    },
+  });
+});
+
+// Destructive: requires the admin's password again.
+exports.reseedDatabase = handle("reset content", async (req, res) => {
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  const user = db.prepare("SELECT password_hash FROM admin_users WHERE id = ?").get(req.user.id);
+  if (!password || !user || !(await bcrypt.compare(password, user.password_hash))) {
+    audit(req, "content.reset", { success: false });
+    return res.status(403).json({ success: false, message: "Password confirmation failed" });
+  }
+  await initDatabase(true);
+  audit(req, "content.reset");
+  return res.json({ success: true, message: "Portfolio content was reset to the seed data." });
+});
+
+exports.testEmailDelivery = handle("send test email", async (req, res) => {
+  const transporter = createTransporter();
+  const { receiver, sender } = mailConfig();
+  if (!transporter) {
+    return res.status(400).json({ success: false, message: "Email is not configured on the server (GMAIL_USER / GMAIL_PASS or SMTP_*)." });
+  }
+  try {
+    await transporter.sendMail({
+      from: `"Portfolio System" <${sender}>`,
+      to: receiver,
+      subject: "Test email: portfolio notifications are working",
+      text: `This is a test email from your portfolio backend.\n\nTime: ${new Date().toISOString()}`,
+    });
+  } catch (err) {
+    console.error("Test email failed:", err.message);
+    return res.status(502).json({ success: false, message: "The mail server rejected the test email. Check the server logs." });
+  }
+  audit(req, "email.test");
+  return res.json({ success: true, message: "Test email sent." });
+});
+
+exports.getAuditLog = handle("load activity", (req, res) => {
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 500);
+  const rows = db.prepare("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?").all(limit);
+  return res.json({ success: true, data: rows.map((r) => ({ ...r, success: Boolean(r.success) })) });
+});
+
+// ==================== 1. INTRO ====================
+const PROFILE_SPEC = {
+  greeting: { check: t(100) },
+  name: { check: t(150), required: true },
+  subtitle: { check: t(255) },
+  subtitle_suffix: { check: t(255) },
+  description: { check: t(2000) },
+  cv_url: { check: v.url },
+  show_robot: { check: v.bool },
+  show_stars: { check: v.bool },
+};
+
+exports.updateSiteProfile = handle("update intro", (req, res) => {
+  const fields = v.pick(req.body, PROFILE_SPEC, { partial: true });
+  db.prepare("INSERT OR IGNORE INTO site_profile (id) VALUES (1)").run();
+  const { sql, values } = setClause(fields, { updated_at: now() });
+  db.prepare(`UPDATE site_profile SET ${sql} WHERE id = 1`).run(...values);
+  audit(req, "intro.update", { target: Object.keys(fields).join(",") });
+  return res.json({ success: true, message: "Intro saved", data: content.getProfile() });
+});
+
+// ==================== 2. ABOUT ====================
+const pillars = (value, field) => {
+  if (!Array.isArray(value) || value.length > 12) throw new v.ValidationError(`${field} must be a list of at most 12 items`);
+  return JSON.stringify(
+    value.map((p, i) => {
+      if (!p || typeof p !== "object") throw new v.ValidationError(`${field}[${i + 1}] is invalid`);
+      return {
+        id: Number.isInteger(p.id) ? p.id : i + 1,
+        title: v.text(p.title ?? "", `${field}[${i + 1}].title`, 120),
+        description: v.text(p.description ?? "", `${field}[${i + 1}].description`, 600),
+        icon: v.text(p.icon ?? "", `${field}[${i + 1}].icon`, 40),
+      };
+    })
+  );
+};
+
+const ABOUT_SPEC = {
+  title: { check: t(100) },
+  profile_image: { check: v.url },
+  name: { check: t(150) },
+  role: { check: t(255) },
+  affiliation: { check: t(255) },
+  core_focus: { check: t(255) },
+  location: { check: t(255) },
+  paragraphs: { check: (x, f) => JSON.stringify(v.stringArray(x, f, { maxItems: 10, maxLength: 3000 })) },
+  pillars: { check: pillars },
+  timeline_link_text: { check: t(255) },
+  contact_button_text: { check: t(100) },
+};
+
+exports.updateAbout = handle("update about", (req, res) => {
+  const fields = v.pick(req.body, ABOUT_SPEC, { partial: true });
+  db.prepare("INSERT OR IGNORE INTO about_section (id) VALUES (1)").run();
+  const { sql, values } = setClause(fields, { updated_at: now() });
+  db.prepare(`UPDATE about_section SET ${sql} WHERE id = 1`).run(...values);
+  audit(req, "about.update", { target: Object.keys(fields).join(",") });
+  return res.json({ success: true, message: "About section saved", data: content.getAbout() });
+});
+
+// ==================== 3. PROJECTS ====================
+const PROJECT_SPEC = {
+  category: { check: t(50), default: "Software" },
+  name: { check: t(255), required: true },
+  image: { check: v.url, default: "" },
+  video: { check: v.url, default: "" },
+  github: { check: v.url, default: "" },
+  website: { check: v.url, default: "" },
+  medium: { check: v.url, default: "" },
+  tableau: { check: v.url, default: "" },
+  dataset: { check: v.url, default: "" },
+  tags: { check: (x, f) => JSON.stringify(v.stringArray(x, f, { maxItems: 20, maxLength: 50 })), default: "[]" },
+  sort_order: { check: v.int, default: 0 },
+};
+
+function cleanFiles(files) {
+  if (!Array.isArray(files)) throw new v.ValidationError("files must be a list");
+  if (files.length > 20) throw new v.ValidationError("A project can have at most 20 files");
+  return files.map((f, i) => {
+    if (!f || typeof f !== "object") throw new v.ValidationError(`files[${i + 1}] is invalid`);
+    return {
+      name: v.text(f.name ?? "", `files[${i + 1}].name`, 255).trim() || `file_${i + 1}`,
+      type: v.text(f.type ?? "info", `files[${i + 1}].type`, 50) || "info",
+      content: v.text(f.content ?? "", `files[${i + 1}].content`, 200000),
+      language: v.text(f.language ?? "markdown", `files[${i + 1}].language`, 100) || "markdown",
+      sort_order: f.sort_order !== undefined && f.sort_order !== null && f.sort_order !== "" ? v.int(f.sort_order, "sort_order") : i + 1,
+    };
+  });
+}
+
+const replaceFiles = (projectId, files) => {
+  db.prepare("DELETE FROM project_files WHERE project_id = ?").run(projectId);
+  const insert = db.prepare(
+    "INSERT INTO project_files (project_id, name, type, content, language, sort_order) VALUES (?, ?, ?, ?, ?, ?)"
+  );
+  files.forEach((f) => insert.run(projectId, f.name, f.type, f.content, f.language, f.sort_order));
+};
+
+// Older clients send video_url instead of video.
+const normaliseProjectBody = (body) =>
+  body && typeof body === "object" && body.video === undefined && body.video_url !== undefined
+    ? { ...body, video: body.video_url }
+    : body;
+
+exports.getProjects = handle("load projects", (req, res) => res.json({ success: true, data: content.listProjects() }));
+
+exports.createProject = handle("create project", (req, res) => {
+  const body = normaliseProjectBody(req.body);
+  const fields = v.pick(body, PROJECT_SPEC);
+  const files = body.files !== undefined ? cleanFiles(body.files) : [];
+  const id = db.transaction(() => {
+    const keys = Object.keys(fields);
+    const { lastInsertRowid } = db
+      .prepare(`INSERT INTO projects (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`)
+      .run(...keys.map((k) => fields[k]));
+    replaceFiles(lastInsertRowid, files);
+    return lastInsertRowid;
+  })();
+  audit(req, "project.create", { target: `${id}: ${fields.name}` });
+  return res.status(201).json({ success: true, message: "Project created", data: content.getProject(id) });
+});
+
+exports.updateProject = handle("update project", (req, res) => {
+  const id = parseId(req.params.id);
+  const body = normaliseProjectBody(req.body);
+  const fields = v.pick(body, PROJECT_SPEC, { partial: true });
+  const files = body.files !== undefined ? cleanFiles(body.files) : null;
+  const found = db.transaction(() => {
+    if (!db.prepare("SELECT id FROM projects WHERE id = ?").get(id)) return false;
+    const { sql, values } = setClause(fields, { updated_at: now() });
+    db.prepare(`UPDATE projects SET ${sql} WHERE id = ?`).run(...values, id);
+    if (files) replaceFiles(id, files);
+    return true;
+  })();
+  if (!found) return notFound(res, "Project");
+  audit(req, "project.update", { target: id });
+  return res.json({ success: true, message: "Project saved", data: content.getProject(id) });
+});
+
+exports.reorderProjects = handle("reorder projects", (req, res) => {
+  const items = req.body?.items;
+  if (!Array.isArray(items) || items.length > 500) throw new v.ValidationError("items must be a list");
+  const order = items.map((item, i) => {
+    const isObj = item && typeof item === "object";
+    return {
+      id: parseId(isObj ? item.id : item),
+      sort: isObj && item.sort_order !== undefined ? v.int(item.sort_order, "sort_order") : i + 1,
+    };
+  });
+  const stmt = db.prepare("UPDATE projects SET sort_order = ?, updated_at = ? WHERE id = ?");
+  db.transaction(() => order.forEach(({ id, sort }) => stmt.run(sort, now(), id)))();
+  audit(req, "project.reorder", { target: `${order.length} items` });
+  return res.json({ success: true, message: "Order saved" });
+});
+
+exports.deleteProject = handle("delete project", (req, res) => {
+  const id = parseId(req.params.id);
+  const row = db.prepare("SELECT name FROM projects WHERE id = ?").get(id);
+  if (!row) return notFound(res, "Project");
+  db.prepare("DELETE FROM projects WHERE id = ?").run(id);
+  audit(req, "project.delete", { target: `${id}: ${row.name}` });
+  return res.json({ success: true, message: "Project deleted" });
+});
+
+// ==================== GENERIC LIST CRUD (experience, timeline, tech stack) ====================
+function listCrud({ table, label, auditKey, spec }) {
+  return {
+    list: handle(`load ${label}`, (req, res) => res.json({ success: true, data: content.listRows(table) })),
+
+    create: handle(`create ${label}`, (req, res) => {
+      const fields = v.pick(req.body, spec);
+      const keys = Object.keys(fields);
+      const { lastInsertRowid } = db
+        .prepare(`INSERT INTO ${table} (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`)
+        .run(...keys.map((k) => fields[k]));
+      audit(req, `${auditKey}.create`, { target: lastInsertRowid });
+      return res.status(201).json({ success: true, message: `${label} created`, data: content.getRow(table, lastInsertRowid) });
+    }),
+
+    update: handle(`update ${label}`, (req, res) => {
+      const id = parseId(req.params.id);
+      const fields = v.pick(req.body, spec, { partial: true });
+      const { sql, values } = setClause(fields, { updated_at: now() });
+      const { changes } = db.prepare(`UPDATE ${table} SET ${sql} WHERE id = ?`).run(...values, id);
+      if (!changes) return notFound(res, label);
+      audit(req, `${auditKey}.update`, { target: id });
+      return res.json({ success: true, message: `${label} saved`, data: content.getRow(table, id) });
+    }),
+
+    remove: handle(`delete ${label}`, (req, res) => {
+      const id = parseId(req.params.id);
+      const { changes } = db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id);
+      if (!changes) return notFound(res, label);
+      audit(req, `${auditKey}.delete`, { target: id });
+      return res.json({ success: true, message: `${label} deleted` });
+    }),
+  };
+}
+
+const experienceCrud = listCrud({
+  table: "experiences",
+  label: "Experience",
+  auditKey: "experience",
+  spec: {
+    company: { check: t(255), required: true },
+    job_title: { check: t(255), required: true },
+    duration: { check: t(100), required: true },
+    descriptions: { check: (x, f) => JSON.stringify(v.stringArray(x, f, { maxItems: 30, maxLength: 1500 })), default: "[]" },
+    sort_order: { check: v.int, default: 0 },
+  },
+});
+exports.getExperiences = experienceCrud.list;
+exports.createExperience = experienceCrud.create;
+exports.updateExperience = experienceCrud.update;
+exports.deleteExperience = experienceCrud.remove;
+
+// Git-style branch names: lowercase letters, digits and dashes ("campus", "ms-thesis").
+const branchName = (value, field) => {
+  const s = v.text(value, field, 40).trim().toLowerCase();
+  if (s === "") return null;
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(s)) throw new v.ValidationError(`${field} may only use letters, numbers and dashes`);
+  return s;
+};
+
+// Sub-commits grouped under a milestone: [{ label, items: [{ lead, text }] }]
+const timelineDetails = (value, field) => {
+  if (!Array.isArray(value) || value.length > 8) throw new v.ValidationError(`${field} must be a list of at most 8 groups`);
+  return JSON.stringify(
+    value.map((g, i) => {
+      if (!g || typeof g !== "object" || !Array.isArray(g.items) || g.items.length > 12) {
+        throw new v.ValidationError(`${field} group ${i + 1} is invalid`);
+      }
+      return {
+        label: v.text(g.label ?? "", `${field} group ${i + 1} label`, 60).trim(),
+        items: g.items.map((it, j) => ({
+          lead: v.text(it?.lead ?? "", `${field} group ${i + 1} item ${j + 1} lead`, 80).trim(),
+          text: v.text(it?.text ?? "", `${field} group ${i + 1} item ${j + 1}`, 400).trim(),
+        })),
+      };
+    })
+  );
+};
+
+const timelineCrud = listCrud({
+  table: "timeline_events",
+  label: "Milestone",
+  auditKey: "timeline",
+  spec: {
+    title: { check: t(255), required: true },
+    description: { check: t(2000), required: true },
+    year: { check: t(100), required: true },
+    type: { check: t(50), default: "startup" },
+    branch: { check: branchName, default: null },
+    branch_event: { check: v.oneOfOrEmpty(["checkout", "merge"]), default: null },
+    details: { check: timelineDetails, default: "[]" },
+    sort_order: { check: v.int, default: 0 },
+  },
+});
+exports.getTimeline = timelineCrud.list;
+exports.createTimelineEvent = timelineCrud.create;
+exports.updateTimelineEvent = timelineCrud.update;
+exports.deleteTimelineEvent = timelineCrud.remove;
+
+const techStackCrud = listCrud({
+  table: "tech_stack",
+  label: "Tech tool",
+  auditKey: "techstack",
+  spec: {
+    name: { check: t(100), required: true },
+    category: { check: t(100), default: "General" },
+    icon_name: { check: t(100), required: true },
+    color: { check: v.color, default: "#64D98A" },
+    sort_order: { check: v.int, default: 0 },
+  },
+});
+exports.getTechStack = techStackCrud.list;
+exports.createTechStackItem = techStackCrud.create;
+exports.updateTechStackItem = techStackCrud.update;
+exports.deleteTechStackItem = techStackCrud.remove;
+
+// ==================== 7. MESSAGES ====================
+exports.getMessages = handle("load messages", (req, res) => {
+  const rows = db.prepare("SELECT id, name, email, message, is_read, created_at FROM contact_messages ORDER BY id DESC").all();
+  return res.json({ success: true, data: rows.map((m) => ({ ...m, is_read: Boolean(m.is_read) })) });
+});
+
+exports.markMessageRead = handle("update message", (req, res) => {
+  const id = parseId(req.params.id);
+  const isRead = req.body?.is_read !== false;
+  const { changes } = db.prepare("UPDATE contact_messages SET is_read = ? WHERE id = ?").run(isRead ? 1 : 0, id);
+  if (!changes) return notFound(res, "Message");
+  return res.json({ success: true, data: { id, is_read: isRead } });
+});
+
+exports.deleteMessage = handle("delete message", (req, res) => {
+  const id = parseId(req.params.id);
+  const { changes } = db.prepare("DELETE FROM contact_messages WHERE id = ?").run(id);
+  if (!changes) return notFound(res, "Message");
+  audit(req, "message.delete", { target: id });
+  return res.json({ success: true, message: "Message deleted" });
+});
+
+// ==================== 8. SETTINGS ====================
+exports.getSettings = handle("load settings", (req, res) => res.json({ success: true, data: content.getSettings() }));
+
+exports.updateSettings = handle("save settings", (req, res) => {
+  const { settings } = req.body || {};
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
+    throw new v.ValidationError("Expected { settings: { key: value } }");
+  }
+  const entries = Object.entries(settings);
+  if (entries.length > 20) throw new v.ValidationError("Too many settings");
+  const cleaned = entries.map(([key, value]) => {
+    if (!/^[a-zA-Z][a-zA-Z0-9_]{0,39}$/.test(key)) throw new v.ValidationError(`Invalid setting name: ${key}`);
+    return [key, v.settingsValue(value, key)];
+  });
+  const upsert = db.prepare(
+    `INSERT INTO site_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = excluded.updated_at`
+  );
+  db.transaction(() => cleaned.forEach(([k, val]) => upsert.run(k, val, now())))();
+  audit(req, "settings.update", { target: cleaned.map(([k]) => k).join(",") });
+  return res.json({ success: true, message: "Settings saved", data: content.getSettings() });
+});

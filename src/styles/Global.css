@@ -1,0 +1,369 @@
+/* Size-matched fallbacks (metrics from Capsize): text keeps the same line lengths while the
+   web fonts load, so the page doesn't jump when they swap in */
+@font-face {
+  font-family: "Inter Variable Fallback";
+  src: local("Arial"), local("ArialMT");
+  ascent-override: 90.4365%;
+  descent-override: 22.518%;
+  line-gap-override: 0%;
+  size-adjust: 107.1194%;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans Variable Fallback";
+  src: local("Arial"), local("ArialMT");
+  ascent-override: 98.8763%;
+  descent-override: 21.147%;
+  line-gap-override: 0%;
+  size-adjust: 104.9796%;
+}
+
+@font-face {
+  font-family: "JetBrains Mono Fallback";
+  src: local("Courier New"), local("CourierNewPSMT");
+  ascent-override: 102.0166%;
+  descent-override: 30.0049%;
+  line-gap-override: 0%;
+  size-adjust: 99.9837%;
+}
+
+:root {
+  /* Clean, crisp modern palette */
+  --bg:            #F7F5F0;
+  --bg-card:       #FFFFFF;
+  --bg-card-sub:   #F3EFE6;
+  --bg-input:      #FFFFFF;
+  --bg-card-hover: #FAF8F5;
+  --bg-media:      #EAE6DD;
+  
+  /* Borders */
+  --border:        #E2DDD3;
+  --border-subtle: #ECE8DF;
+  --border-strong: #C8C2B5;
+
+  /* High-contrast typography colors */
+  --text-primary:   #1A1917;
+  --text-secondary: #4A4741;
+  --text-muted:     #6B675E;
+
+  /* Deep Forest Green Accent */
+  --accent:        #1E4334;
+  --accent-hover:  #143025;
+  --accent-soft:   #E8EFEA;
+  --accent-border: #BCD1C6;
+  --on-accent:     #FFFFFF;
+  --danger:        #C93B2B;
+  --focus-ring:    0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+
+  /* Category colors */
+  --cat-research:  #2B4C7E;
+  --cat-hardware:  #8A4B1A;
+  --cat-software:  #1E4334;
+  --cat-data:      #5E3A8C;
+
+  /* Shadows */
+  --shadow-sm:     0 1px 3px rgba(26, 25, 23, 0.05);
+  --shadow-card:   0 4px 16px rgba(26, 25, 23, 0.07);
+  --shadow-hover:  0 10px 30px rgba(26, 25, 23, 0.1);
+
+  /* Typography */
+  --font-heading: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans Variable Fallback', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-body:    'Inter Variable', 'Inter Variable Fallback', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono:    'JetBrains Mono', 'JetBrains Mono Fallback', monospace;
+
+  /* Modern Animation Physics */
+  --ease-spring:   cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-smooth:   cubic-bezier(0.4, 0, 0.2, 1);
+  --trans-fast:    0.18s var(--ease-spring);
+  --trans-normal:  0.28s var(--ease-spring);
+  --trans-slow:    0.45s var(--ease-spring);
+
+  /* Layout */
+  --content-width: 1180px;
+  --section-gap:   96px;
+  --radius-card:   12px;
+  --radius-sm:     8px;
+  --radius-xs:     6px;
+  --card-pad:      24px;
+  /* Breakpoints used across stylesheets: 900px (tablet), 768px (small tablet), 600px (phone) */
+
+  color-scheme: light;
+}
+
+/* ── Dark theme: follows the OS unless the visitor picked one with the nav toggle ── */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg:            #121210;
+    --bg-card:       #1B1B18;
+    --bg-card-sub:   #23231F;
+    --bg-input:      #1B1B18;
+    --bg-card-hover: #201F1C;
+    --bg-media:      #23221E;
+    --border:        #2F2E2A;
+    --border-subtle: #262521;
+    --border-strong: #45433D;
+    --text-primary:   #EDEBE5;
+    --text-secondary: #BDB9AF;
+    --text-muted:     #9A968C;
+    --accent:        #7FC4A0;
+    --accent-hover:  #9AD6B5;
+    --accent-soft:   #1D2B24;
+    --accent-border: #2F4A3D;
+    --on-accent:     #0F1A15;
+    --danger:        #F07B6B;
+    --cat-research:  #8FB0E3;
+    --cat-hardware:  #E0A570;
+    --cat-software:  #7FC4A0;
+    --cat-data:      #BFA2E6;
+    --shadow-sm:     0 1px 3px rgba(0, 0, 0, 0.4);
+    --shadow-card:   0 4px 16px rgba(0, 0, 0, 0.35);
+    --shadow-hover:  0 10px 30px rgba(0, 0, 0, 0.45);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg:            #121210;
+  --bg-card:       #1B1B18;
+  --bg-card-sub:   #23231F;
+  --bg-input:      #1B1B18;
+  --bg-card-hover: #201F1C;
+  --bg-media:      #23221E;
+  --border:        #2F2E2A;
+  --border-subtle: #262521;
+  --border-strong: #45433D;
+  --text-primary:   #EDEBE5;
+  --text-secondary: #BDB9AF;
+  --text-muted:     #9A968C;
+  --accent:        #7FC4A0;
+  --accent-hover:  #9AD6B5;
+  --accent-soft:   #1D2B24;
+  --accent-border: #2F4A3D;
+  --on-accent:     #0F1A15;
+  --danger:        #F07B6B;
+  --cat-research:  #8FB0E3;
+  --cat-hardware:  #E0A570;
+  --cat-software:  #7FC4A0;
+  --cat-data:      #BFA2E6;
+  --shadow-sm:     0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-card:   0 4px 16px rgba(0, 0, 0, 0.35);
+  --shadow-hover:  0 10px 30px rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scrollbar-color: var(--border-strong) var(--bg);
+  scrollbar-width: thin;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  font-family: var(--font-body);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+
+a {
+  text-decoration: none;
+  color: inherit;
+  transition: color var(--trans-fast), opacity var(--trans-fast);
+}
+
+ul, ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+button {
+  font-family: inherit;
+}
+
+/* ── Keyboard focus ── */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: 16px;
+  z-index: 10000;
+  padding: 10px 16px;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 8px;
+  font-weight: 600;
+}
+.skip-link:focus {
+  top: 12px;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ── App Layout ── */
+.App {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  min-height: 100vh;
+  position: relative;
+}
+
+#content {
+  width: 100%;
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: 0 32px 90px 32px;
+}
+
+/* ── Section Standard Header ── */
+.portfolio-section {
+  padding-top: var(--section-gap);
+  position: relative;
+}
+
+.section-head-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 16px;
+  position: relative;
+}
+
+.section-head-bar::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 48px;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 2px;
+}
+
+.section-tagline {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+
+.section-heading {
+  font-family: var(--font-heading);
+  font-size: clamp(1.6rem, 3.2vw, 2.1rem);
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.03em;
+  margin: 0;
+  line-height: 1.2;
+}
+
+.section-count-badge {
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Micro-interaction Utilities */
+.hover-lift {
+  transition: transform var(--trans-normal), box-shadow var(--trans-normal), border-color var(--trans-normal);
+}
+.hover-lift:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-hover);
+}
+
+@media (max-width: 768px) {
+  #content {
+    padding: 0 18px 64px 18px;
+  }
+  :root {
+    --section-gap: 64px;
+    --card-pad: 18px;
+  }
+  .section-head-bar {
+    margin-bottom: 20px;
+    padding-bottom: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Touch screens: give every tap target at least 44×44 px (WCAG 2.5.5) without changing
+   the mouse layout. Small icon buttons grow; text links gain vertical padding. */
+@media (pointer: coarse) {
+  .p-icon-btn,
+  .nav-theme-toggle,
+  .nav-hamburger,
+  .hero-social-links a {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .p-btn-details,
+  .filter-btn,
+  .hero-primary-btn,
+  .hero-secondary-btn,
+  .submit-btn {
+    min-height: 44px;
+  }
+  .p-title-btn,
+  .footer-link,
+  .c-value {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+/* ── Cursor glow: a faint light that follows the mouse across the whole page ──
+   Fixed to the viewport behind all content; position comes from CursorGlow.jsx. */
+.has-cursor-glow .App::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    600px circle at var(--mx, -999px) var(--my, -999px),
+    color-mix(in srgb, var(--accent) 9%, transparent),
+    transparent 65%
+  );
+}
+.has-cursor-glow #content,
+.has-cursor-glow .portfolio-footer {
+  position: relative;
+  z-index: 1;
+}

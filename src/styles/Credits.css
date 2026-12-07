@@ -1,0 +1,73 @@
+/* ── Footer ── */
+.portfolio-footer {
+  margin-top: 80px;
+  border-top: 1px solid var(--border);
+  padding: 32px 0;
+}
+
+.footer-inner {
+  /* Same column as #content so the footer lines up with the sections above */
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: 0 32px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.footer-copy {
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.footer-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.footer-link {
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--text-muted) !important;
+  font-weight: 500;
+  transition: color var(--trans-fast);
+}
+.footer-link:hover {
+  color: var(--accent) !important;
+}
+
+.footer-dot {
+  color: var(--border-strong);
+  font-size: 12px;
+}
+
+.admin-portal-link {
+  color: var(--accent) !important;
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .footer-inner {
+    padding: 0 18px;
+  }
+}
+
+@media (max-width: 600px) {
+  .portfolio-footer {
+    margin-top: 60px;
+    padding: 24px 0;
+  }
+  .footer-inner {
+    padding: 0 18px;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 12px;
+  }
+}

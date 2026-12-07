@@ -1,0 +1,24 @@
+/* ── Selection Styling ── */
+::selection {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--text-primary);
+}
+
+/* ── Section wrapper ── */
+.section-wrap {
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: var(--section-gap) 0;
+}
+
+/* ── Text link style ── */
+.text-link {
+  color: var(--accent) !important;
+  font-weight: 500;
+  border-bottom: 1px solid var(--accent-border);
+  transition: border-color var(--trans-fast), color var(--trans-fast);
+}
+.text-link:hover {
+  border-color: var(--accent);
+  color: var(--accent-hover) !important;
+}

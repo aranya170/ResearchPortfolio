@@ -1,0 +1,318 @@
+/* ── Timeline as a git-graph changelog ──
+   Each entry draws its own slice of the graph (main line, side lanes, fork connector),
+   so the lines stay continuous whatever height the text wraps to. */
+.changelog-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.75fr) minmax(0, 2fr);
+  gap: 48px;
+  align-items: start;
+}
+
+.changelog-intro {
+  position: sticky;
+  top: 96px;
+}
+
+.changelog-heading {
+  margin: 6px 0 12px;
+  font-family: var(--font-heading);
+  font-size: clamp(2.2rem, 4.2vw, 3.2rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+}
+
+.changelog-sub {
+  margin: 0 0 22px;
+  max-width: 32ch;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.changelog-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.changelog-legend li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.legend-line {
+  width: 22px;
+  height: 0;
+  border-top: 2px solid var(--accent);
+}
+.legend-merged {
+  border-top: 2px solid var(--cat-data);
+}
+.legend-branch {
+  border-top: 2px dashed var(--cat-research);
+}
+
+.changelog-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.changelog-entry {
+  --node-y: 13px;
+  --entry-gap: 18px;
+  display: flex;
+  gap: var(--entry-gap);
+}
+
+/* ── Graph slice ── */
+.changelog-graph {
+  position: relative;
+  flex-shrink: 0;
+  width: var(--g-w);
+}
+
+.g-line {
+  position: absolute;
+  width: 0;
+  transform: translateX(-1px);
+}
+.g-main {
+  border-left: 2px solid var(--accent);
+}
+/* Merged (finished) branches are solid; dashed means still running */
+.g-lane {
+  border-left: 2px var(--lane-style, dashed) var(--lane);
+}
+.g-up {
+  top: 0;
+  height: var(--node-y);
+}
+.g-down {
+  top: var(--node-y);
+  bottom: 0;
+}
+.g-full {
+  top: 0;
+  bottom: 0;
+}
+
+.g-fork {
+  position: absolute;
+  top: calc(var(--node-y) - 1px);
+  height: 0;
+  border-top: 2px var(--lane-style, dashed) var(--lane);
+}
+
+.g-node,
+.g-lane-head {
+  position: absolute;
+  top: var(--node-y);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--bg);
+}
+.g-node {
+  border: 2px solid var(--accent);
+  z-index: 1;
+}
+.g-node-head {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  background: var(--accent);
+  box-shadow: 0 0 0 5px var(--accent-soft);
+}
+.g-lane-head {
+  width: 16px;
+  height: 16px;
+  border: 2px dashed var(--lane);
+}
+
+/* ── Entry content ── */
+.changelog-body {
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 36px;
+}
+.changelog-entry:last-child .changelog-body {
+  padding-bottom: 0;
+}
+
+.changelog-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-height: 26px;
+  margin-bottom: 8px;
+}
+
+.cl-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+.cl-pill svg {
+  font-size: 12px;
+}
+.cl-tag {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+.cl-head {
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+  color: var(--bg);
+}
+.cl-branch {
+  color: var(--lane);
+  border-color: color-mix(in srgb, var(--lane) 55%, transparent);
+  background: color-mix(in srgb, var(--lane) 8%, transparent);
+}
+.cl-initial {
+  border-style: dashed;
+  color: var(--text-muted);
+}
+
+.cl-date {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.changelog-title {
+  margin: 0 0 4px;
+  font-family: var(--font-heading);
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+.changelog-entry.is-head .changelog-title {
+  font-size: 1.3rem;
+}
+
+.changelog-desc {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+/* ── Sub-commits grouped on a side branch ──
+   Markers are pulled left out of the text column onto the lane line in the graph:
+   offset = lane x - graph width - gap between graph and text. */
+.cl-details {
+  position: relative;
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  --marker-x: calc(var(--lane-x) - var(--g-w) - var(--entry-gap));
+}
+
+.cl-group-label {
+  position: relative;
+  margin: 0 0 6px;
+  font-family: var(--font-heading);
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--lane);
+}
+
+.cl-group-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cl-item {
+  position: relative;
+  max-width: 62ch;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.cl-item strong {
+  color: var(--text-primary);
+  font-weight: 650;
+}
+
+.cl-marker {
+  position: absolute;
+  left: var(--marker-x);
+  transform: translateX(-50%);
+}
+.cl-marker-branch {
+  top: 0.1em;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--lane);
+  font-size: 12px;
+}
+.cl-marker-dot {
+  top: 0.55em;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--lane);
+  box-shadow: 0 0 0 3px var(--bg);
+}
+
+/* Details on a milestone with no side branch: plain indented list */
+.cl-details.is-inline {
+  padding-left: 14px;
+  border-left: 2px solid var(--border);
+  --lane: var(--accent);
+}
+.cl-details.is-inline .cl-marker {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .changelog-layout {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  .changelog-intro {
+    position: static;
+  }
+}
+
+@media (max-width: 600px) {
+  .changelog-entry {
+    --entry-gap: 12px;
+  }
+  .changelog-body {
+    padding-bottom: 28px;
+  }
+  .changelog-desc {
+    font-size: 14.5px;
+  }
+}
