@@ -1,5 +1,5 @@
-// Creates or resets the admin account. Works against the local SQLite file or, when
-// TURSO_DATABASE_URL / TURSO_AUTH_TOKEN are set, the hosted database:
+// Creates or resets the admin account. Works against the local PGlite database or, when
+// DATABASE_URL is set, the hosted PostgreSQL (Neon):
 //   ADMIN_USERNAME=me ADMIN_EMAIL=me@example.com ADMIN_PASSWORD='a long passphrase' npm run admin
 // This also unlocks the account and signs out every existing session.
 // Add --remove-others to delete every other admin account (e.g. ones an attacker created).
@@ -17,7 +17,7 @@ async function main() {
 
   const hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
   const existing =
-    (await db.get("SELECT id FROM admin_users WHERE username = ? OR email = ?", [username, email])) ||
+    (await db.get("SELECT id FROM admin_users WHERE lower(username) = lower(?) OR lower(email) = lower(?)", [username, email])) ||
     (await db.get("SELECT id FROM admin_users ORDER BY id LIMIT 1"));
 
   let id;
@@ -30,7 +30,7 @@ async function main() {
     id = existing.id;
     console.log(`✅ Admin '${username}' updated; all of its sessions were signed out.`);
   } else {
-    id = (await db.run("INSERT INTO admin_users (username, email, password_hash) VALUES (?, ?, ?)", [username, email, hash])).lastInsertRowid;
+    id = (await db.insert("INSERT INTO admin_users (username, email, password_hash) VALUES (?, ?, ?)", [username, email, hash])).lastInsertRowid;
     console.log(`✅ Admin '${username}' created.`);
   }
 
@@ -42,7 +42,7 @@ async function main() {
     console.warn(`⚠️  ${others.length} other admin account(s) exist: ${others.map((o) => `${o.username} <${o.email}>`).join(", ")}`);
     console.warn("   Re-run with --remove-others if you don't recognise them.");
   }
-  db.close();
+  await db.close();
 }
 
 main().catch((err) => {

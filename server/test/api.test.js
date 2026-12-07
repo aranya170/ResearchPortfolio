@@ -6,8 +6,9 @@ const path = require("path");
 const fs = require("fs");
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "portfolio-test-"));
-process.env.DB_PATH = path.join(tmp, "test.db");
-process.env.UPLOADS_DIR = path.join(tmp, "uploads");
+process.env.DB_PATH = path.join(tmp, "pglite");
+// Never let a DATABASE_URL from a local .env point the tests at a real database.
+process.env.DATABASE_URL = "";
 process.env.NODE_ENV = "test";
 process.env.JWT_SECRET = "t".repeat(20) + require("crypto").randomBytes(24).toString("hex");
 process.env.ADMIN_USERNAME = "owner";

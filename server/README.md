@@ -1,10 +1,11 @@
-# Portfolio API (SQLite / Turso)
+# Portfolio API (PostgreSQL)
 
 Express API that serves the portfolio content and powers the admin console at `/admin`.
 
-- **Production:** a [Turso](https://turso.tech) database (hosted SQLite, free tier), so the server can run on
+- **Production:** a [Neon](https://neon.tech) PostgreSQL database (free tier), so the server can run on
   Render's free plan, which keeps no files between restarts. Uploaded images are stored in the database too.
-- **Local development and tests:** a plain SQLite file (`server/data/portfolio.db`); no Turso account needed.
+- **Local development and tests:** [PGlite](https://pglite.dev), an embedded PostgreSQL in `server/data/pglite`;
+  nothing to install, same SQL as production.
 
 ## Local setup
 
@@ -12,7 +13,7 @@ Express API that serves the portfolio content and powers the admin console at `/
 cd server
 cp .env.example .env          # fill in JWT_SECRET and the ADMIN_* values
 npm install
-npm start                     # creates data/portfolio.db, seeds content, creates the admin
+npm start                     # creates data/pglite, seeds content, creates the admin
 npm test                      # integration tests against a throwaway database
 ```
 
@@ -20,16 +21,16 @@ On first start an empty database is seeded from `db/seedContent.json`, the image
 copied into the database, and an admin account is created from `ADMIN_USERNAME` / `ADMIN_EMAIL` /
 `ADMIN_PASSWORD`. Remove `ADMIN_PASSWORD` afterwards.
 
-## Production on Render (free) + Turso (free)
+## Production on Render (free) + Neon (free)
 
-1. **Turso:** create a database (closest region to Singapore), then create a database token.
-   You need its URL (`libsql://….turso.io`) and the token.
+1. **Neon:** create a **new** project (region closest to Singapore) and copy its connection string
+   (`postgresql://…neon.tech/…?sslmode=require`). Don't reuse an old project whose password has leaked.
 2. **Render:** New → **Blueprint** → this repository. `render.yaml` defines the service; Render generates
    `JWT_SECRET` and asks for the rest:
 
 | Variable | Value |
 | --- | --- |
-| `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | from step 1 |
+| `DATABASE_URL` | the Neon connection string from step 1 |
 | `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | first boot only; 12+ character password |
 | `GMAIL_USER`, `GMAIL_PASS`, `RECEIVER_EMAIL` | optional, for contact-form emails |
 
@@ -44,7 +45,7 @@ The server refuses to start in production without a strong `JWT_SECRET`.
 
 | Command | What it does |
 | --- | --- |
-| `npm run admin` | Create or reset the admin from the `ADMIN_*` env vars; unlocks it and signs out every session. Add `-- --remove-others` to delete any other admin accounts. Uses Turso when `TURSO_*` are set. |
+| `npm run admin` | Create or reset the admin from the `ADMIN_*` env vars; unlocks it and signs out every session. Add `-- --remove-others` to delete any other admin accounts. Uses Neon when `DATABASE_URL` is set. |
 | `npm run seed` | Reset all portfolio content to `db/seedContent.json` (messages, uploads and admins are kept). |
 
 ## Security model

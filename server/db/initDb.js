@@ -20,14 +20,13 @@ const json = (v) => JSON.stringify(Array.isArray(v) ? v : []);
 const bool = (v, d = 1) => (v === undefined || v === null ? d : v ? 1 : 0);
 const n = (v) => (v === undefined ? null : v);
 
-// Replaces all portfolio content with seedData in one atomic batch (a single round trip to Turso).
+// Replaces all portfolio content with seedData in one transaction.
 // Admin users, contact messages, uploads and the audit log are never touched.
 async function seedContent() {
   const stmts = [];
   const add = (sql, args = []) => stmts.push({ sql, args: args.map(n) });
 
-  for (const table of CONTENT_TABLES) add(`DELETE FROM ${table}`);
-  add(`DELETE FROM sqlite_sequence WHERE name IN (${CONTENT_TABLES.map(() => "?").join(",")})`, CONTENT_TABLES);
+  add(`TRUNCATE ${CONTENT_TABLES.join(", ")} RESTART IDENTITY`);
 
   const p = seedData.siteProfile || {};
   add(
@@ -104,13 +103,18 @@ async function seedContent() {
     add(`INSERT INTO site_settings (setting_key, setting_value) VALUES (?, ?)`, [key, JSON.stringify(value)]);
   }
 
-  await db.client.batch(stmts, "write");
+  // Projects were inserted with explicit ids; move the id sequence past them.
+  add(`SELECT setval(pg_get_serial_sequence('projects', 'id'), (SELECT COALESCE(MAX(id), 0) + 1 FROM projects), false)`);
+
+  await db.transaction(async (tx) => {
+    for (const { sql, args } of stmts) await tx.run(sql, args);
+  });
 }
 
 // Creates the first admin from ADMIN_USERNAME / ADMIN_EMAIL / ADMIN_PASSWORD, only when none exists.
 // There is deliberately no HTTP route that creates admins.
 async function ensureAdmin() {
-  const { count } = await db.get("SELECT COUNT(*) AS count FROM admin_users");
+  const { count } = await db.get("SELECT COUNT(*)::int AS count FROM admin_users");
   if (count > 0) return;
   const { username, email, password } = seedData.admin;
   if (!username || !email || !password) {
@@ -144,21 +148,21 @@ async function seedBundledUploads() {
 
 async function initDatabase(force = false) {
   await db.ready();
-  const { count } = await db.get("SELECT COUNT(*) AS count FROM site_profile");
+  const { count } = await db.get("SELECT COUNT(*)::int AS count FROM site_profile");
   if (force || count === 0) {
     await seedContent();
     console.log(force ? "♻️  Portfolio content reset from seed." : "🌱 Empty database seeded with portfolio content.");
   }
   await ensureAdmin();
   await seedBundledUploads();
-  console.log(`🗄️  Database ready (${db.isRemote ? "Turso" : db.DB_PATH})`);
+  console.log(`🗄️  Database ready (${db.isRemote ? "PostgreSQL" : `PGlite at ${db.DB_PATH}`})`);
   return true;
 }
 
 if (require.main === module) {
   initDatabase(process.argv.includes("--force"))
-    .then(() => {
-      db.close();
+    .then(async () => {
+      await db.close();
       process.exit(0);
     })
     .catch((err) => {

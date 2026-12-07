@@ -9,7 +9,8 @@ const LOCK_MINUTES = 15;
 // Compared against when the username is unknown, so response time doesn't reveal which accounts exist.
 const DUMMY_HASH = bcrypt.hashSync("timing-equaliser-not-a-password", BCRYPT_ROUNDS);
 
-const findByLogin = (login) => db.get("SELECT * FROM admin_users WHERE username = ? OR email = ?", [login, login]);
+const findByLogin = (login) =>
+  db.get("SELECT * FROM admin_users WHERE lower(username) = lower(?) OR lower(email) = lower(?)", [login, login]);
 const publicUser = (u) => ({ id: u.id, username: u.username, email: u.email });
 
 const fail = (res, err, label) => {

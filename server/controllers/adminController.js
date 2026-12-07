@@ -36,16 +36,18 @@ function setClause(fields, extra = {}) {
 
 // ==================== DASHBOARD ====================
 exports.getStats = handle("get stats", async (req, res) => {
+  const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const row = await db.get(
     `SELECT
-       (SELECT COUNT(*) FROM projects) AS projectsCount,
-       (SELECT COUNT(*) FROM experiences) AS experienceCount,
-       (SELECT COUNT(*) FROM timeline_events) AS timelineCount,
-       (SELECT COUNT(*) FROM tech_stack) AS techStackCount,
-       (SELECT COUNT(*) FROM contact_messages WHERE is_read = 0) AS unreadMessagesCount,
-       (SELECT COUNT(*) FROM contact_messages) AS totalMessagesCount,
-       (SELECT COUNT(*) FROM audit_log WHERE action IN ('login.failed','login.locked')
-          AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')) AS failedLogins24h`
+       (SELECT COUNT(*)::int FROM projects) AS "projectsCount",
+       (SELECT COUNT(*)::int FROM experiences) AS "experienceCount",
+       (SELECT COUNT(*)::int FROM timeline_events) AS "timelineCount",
+       (SELECT COUNT(*)::int FROM tech_stack) AS "techStackCount",
+       (SELECT COUNT(*)::int FROM contact_messages WHERE is_read = 0) AS "unreadMessagesCount",
+       (SELECT COUNT(*)::int FROM contact_messages) AS "totalMessagesCount",
+       (SELECT COUNT(*)::int FROM audit_log WHERE action IN ('login.failed','login.locked')
+          AND created_at > ?) AS "failedLogins24h"`,
+    [dayAgo]
   );
   const lastLogin = await db.get(
     `SELECT created_at, ip FROM audit_log WHERE action = 'login.success' AND user_id = ?
@@ -120,7 +122,7 @@ exports.updateSiteProfile = handle("update intro", async (req, res) => {
   const fields = v.pick(req.body, PROFILE_SPEC, { partial: true });
   const { sql, values } = setClause(fields, { updated_at: now() });
   await db.transaction(async (tx) => {
-    await tx.run("INSERT OR IGNORE INTO site_profile (id) VALUES (1)");
+    await tx.run("INSERT INTO site_profile (id) VALUES (1) ON CONFLICT (id) DO NOTHING");
     await tx.run(`UPDATE site_profile SET ${sql} WHERE id = 1`, values);
   });
   audit(req, "intro.update", { target: Object.keys(fields).join(",") });
@@ -161,7 +163,7 @@ exports.updateAbout = handle("update about", async (req, res) => {
   const fields = v.pick(req.body, ABOUT_SPEC, { partial: true });
   const { sql, values } = setClause(fields, { updated_at: now() });
   await db.transaction(async (tx) => {
-    await tx.run("INSERT OR IGNORE INTO about_section (id) VALUES (1)");
+    await tx.run("INSERT INTO about_section (id) VALUES (1) ON CONFLICT (id) DO NOTHING");
     await tx.run(`UPDATE about_section SET ${sql} WHERE id = 1`, values);
   });
   audit(req, "about.update", { target: Object.keys(fields).join(",") });
@@ -222,7 +224,7 @@ exports.createProject = handle("create project", async (req, res) => {
   const files = body.files !== undefined ? cleanFiles(body.files) : [];
   const keys = Object.keys(fields);
   const id = await db.transaction(async (tx) => {
-    const { lastInsertRowid } = await tx.run(
+    const { lastInsertRowid } = await tx.insert(
       `INSERT INTO projects (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`,
       keys.map((k) => fields[k])
     );
@@ -261,10 +263,11 @@ exports.reorderProjects = handle("reorder projects", async (req, res) => {
     };
   });
   const stamp = now();
-  await db.client.batch(
-    order.map(({ id, sort }) => ({ sql: "UPDATE projects SET sort_order = ?, updated_at = ? WHERE id = ?", args: [sort, stamp, id] })),
-    "write"
-  );
+  await db.transaction(async (tx) => {
+    for (const { id, sort } of order) {
+      await tx.run("UPDATE projects SET sort_order = ?, updated_at = ? WHERE id = ?", [sort, stamp, id]);
+    }
+  });
   audit(req, "project.reorder", { target: `${order.length} items` });
   return res.json({ success: true, message: "Order saved" });
 });
@@ -273,14 +276,7 @@ exports.deleteProject = handle("delete project", async (req, res) => {
   const id = parseId(req.params.id);
   const row = await db.get("SELECT name FROM projects WHERE id = ?", [id]);
   if (!row) return notFound(res, "Project");
-  // Explicit child delete: remote connections may not have foreign-key cascades enabled.
-  await db.client.batch(
-    [
-      { sql: "DELETE FROM project_files WHERE project_id = ?", args: [id] },
-      { sql: "DELETE FROM projects WHERE id = ?", args: [id] },
-    ],
-    "write"
-  );
+  await db.run("DELETE FROM projects WHERE id = ?", [id]); // project_files cascade
   audit(req, "project.delete", { target: `${id}: ${row.name}` });
   return res.json({ success: true, message: "Project deleted" });
 });
@@ -293,7 +289,7 @@ function listCrud({ table, label, auditKey, spec }) {
     create: handle(`create ${label}`, async (req, res) => {
       const fields = v.pick(req.body, spec);
       const keys = Object.keys(fields);
-      const { lastInsertRowid } = await db.run(
+      const { lastInsertRowid } = await db.insert(
         `INSERT INTO ${table} (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`,
         keys.map((k) => fields[k])
       );
@@ -439,14 +435,15 @@ exports.updateSettings = handle("save settings", async (req, res) => {
     return [key, v.settingsValue(value, key)];
   });
   const stamp = now();
-  await db.client.batch(
-    cleaned.map(([k, val]) => ({
-      sql: `INSERT INTO site_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)
-            ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = excluded.updated_at`,
-      args: [k, val, stamp],
-    })),
-    "write"
-  );
+  await db.transaction(async (tx) => {
+    for (const [k, val] of cleaned) {
+      await tx.run(
+        `INSERT INTO site_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT (setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = excluded.updated_at`,
+        [k, val, stamp]
+      );
+    }
+  });
   audit(req, "settings.update", { target: cleaned.map(([k]) => k).join(",") });
   return res.json({ success: true, message: "Settings saved", data: await content.getSettings() });
 });
