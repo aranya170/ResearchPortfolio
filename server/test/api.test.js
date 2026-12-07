@@ -42,7 +42,12 @@ before(async () => {
 after(() => {
   server.close();
   close();
-  fs.rmSync(tmp, { recursive: true, force: true });
+  // Windows can keep the SQLite file locked for a moment after close; a leftover temp dir is harmless.
+  try {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  } catch {
+    /* ignore */
+  }
 });
 
 test("public portfolio payload is seeded", async () => {
@@ -170,6 +175,35 @@ test("contact form stores messages; honeypot is silently dropped", async () => {
   assert.equal((await call("POST", "/contact", { name: "Bot", email: "a@b.co", message: "spam", website: "x" }, null)).status, 200);
   assert.equal((await call("POST", "/contact", { name: "A", email: "bad", message: "hi" }, null)).status, 400);
   assert.equal((await call("GET", "/admin/messages")).body.data.length, before + 1);
+});
+
+test("uploads are stored in the database and served back inert", async () => {
+  const png = Buffer.from(
+    "89504e470d0a1a0a0000000d4948445200000001000000010806000000" + "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082",
+    "hex"
+  );
+  const form = new FormData();
+  form.append("file", new Blob([png], { type: "image/png" }), "pixel.png");
+  const up = await fetch(base + "/admin/upload", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form });
+  const body = await up.json();
+  assert.equal(up.status, 200, JSON.stringify(body));
+  assert.match(body.url, /^\/uploads\/\d+_[0-9a-f]{8}_pixel\.png$/);
+
+  const served = await fetch(base.replace(/\/api$/, "") + body.url);
+  assert.equal(served.status, 200);
+  assert.equal(served.headers.get("content-type"), "image/png");
+  assert.equal(served.headers.get("x-content-type-options"), "nosniff");
+  assert.deepEqual(Buffer.from(await served.arrayBuffer()), png);
+
+  // A PNG extension on non-PNG bytes is refused
+  const fake = new FormData();
+  fake.append("file", new Blob([Buffer.from("<script>alert(1)</script>")], { type: "image/png" }), "evil.png");
+  const bad = await fetch(base + "/admin/upload", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: fake });
+  assert.equal(bad.status, 400);
+
+  // Images bundled in public/uploads are seeded into the database on start
+  const seeded = await fetch(base.replace(/\/api$/, "") + "/uploads/1787602370811_Screenshot_2026-08-25_020002.png");
+  assert.equal(seeded.status, 200);
 });
 
 test("reset requires the password", async () => {

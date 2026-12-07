@@ -1,7 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const bcrypt = require("bcryptjs");
-const { db, DB_PATH } = require("../config/db");
+const db = require("../config/db");
 const seedData = require("./seedData");
 
 const BCRYPT_ROUNDS = 12;
@@ -16,109 +16,101 @@ const CONTENT_TABLES = [
   "site_settings",
 ];
 
-function applySchema() {
-  db.exec(fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8"));
-}
-
 const json = (v) => JSON.stringify(Array.isArray(v) ? v : []);
 const bool = (v, d = 1) => (v === undefined || v === null ? d : v ? 1 : 0);
+const n = (v) => (v === undefined ? null : v);
 
-// Writes all portfolio content from seedData. Admin users and contact messages are never touched.
-const seedContent = db.transaction(() => {
-  for (const table of CONTENT_TABLES) db.prepare(`DELETE FROM ${table}`).run();
-  db.prepare(
-    `DELETE FROM sqlite_sequence WHERE name IN (${CONTENT_TABLES.map(() => "?").join(",")})`
-  ).run(...CONTENT_TABLES);
+// Replaces all portfolio content with seedData in one atomic batch (a single round trip to Turso).
+// Admin users, contact messages, uploads and the audit log are never touched.
+async function seedContent() {
+  const stmts = [];
+  const add = (sql, args = []) => stmts.push({ sql, args: args.map(n) });
+
+  for (const table of CONTENT_TABLES) add(`DELETE FROM ${table}`);
+  add(`DELETE FROM sqlite_sequence WHERE name IN (${CONTENT_TABLES.map(() => "?").join(",")})`, CONTENT_TABLES);
 
   const p = seedData.siteProfile || {};
-  db.prepare(
+  add(
     `INSERT INTO site_profile (id, greeting, name, subtitle, subtitle_suffix, description, cv_url, show_robot, show_stars)
-     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(p.greeting, p.name, p.subtitle, p.subtitle_suffix, p.description, p.cv_url, bool(p.show_robot), bool(p.show_stars));
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [p.greeting, p.name, p.subtitle, p.subtitle_suffix, p.description, p.cv_url, bool(p.show_robot), bool(p.show_stars)]
+  );
 
   const a = seedData.about || {};
-  db.prepare(
+  add(
     `INSERT INTO about_section (id, title, profile_image, name, role, affiliation, core_focus, location, paragraphs, pillars, timeline_link_text, contact_button_text)
-     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    a.title,
-    a.profile_image,
-    a.name,
-    a.role,
-    a.affiliation,
-    a.core_focus,
-    a.location,
-    json(a.paragraphs),
-    json(a.pillars),
-    a.timeline_link_text,
-    a.contact_button_text
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [a.title, a.profile_image, a.name, a.role, a.affiliation, a.core_focus, a.location, json(a.paragraphs), json(a.pillars), a.timeline_link_text, a.contact_button_text]
   );
 
-  const insertProject = db.prepare(
-    `INSERT INTO projects (category, name, image, video, github, website, medium, tableau, dataset, tags, sort_order)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  );
-  const insertFile = db.prepare(
-    `INSERT INTO project_files (project_id, name, type, content, language, sort_order) VALUES (?, ?, ?, ?, ?, ?)`
-  );
+  // Explicit ids so project files can reference their project inside the same batch.
   seedData.projects.forEach((proj, i) => {
-    const { lastInsertRowid } = insertProject.run(
-      proj.category || "Software",
-      proj.name,
-      proj.image || null,
-      proj.video || null,
-      proj.github || null,
-      proj.website || null,
-      proj.medium || null,
-      proj.tableau || null,
-      proj.dataset || null,
-      json(proj.tags),
-      proj.sort_order ?? i + 1
+    const id = i + 1;
+    add(
+      `INSERT INTO projects (id, category, name, image, video, github, website, medium, tableau, dataset, tags, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        proj.category || "Software",
+        proj.name,
+        proj.image || null,
+        proj.video || null,
+        proj.github || null,
+        proj.website || null,
+        proj.medium || null,
+        proj.tableau || null,
+        proj.dataset || null,
+        json(proj.tags),
+        proj.sort_order ?? i + 1,
+      ]
     );
     (proj.files || []).forEach((f, j) =>
-      insertFile.run(lastInsertRowid, f.name || `file_${j + 1}`, f.type || "info", f.content || "", f.language || "markdown", f.sort_order ?? j + 1)
+      add(
+        `INSERT INTO project_files (project_id, name, type, content, language, sort_order) VALUES (?, ?, ?, ?, ?, ?)`,
+        [id, f.name || `file_${j + 1}`, f.type || "info", f.content || "", f.language || "markdown", f.sort_order ?? j + 1]
+      )
     );
   });
 
-  const insertExp = db.prepare(
-    `INSERT INTO experiences (company, job_title, duration, descriptions, sort_order) VALUES (?, ?, ?, ?, ?)`
-  );
   seedData.experiences.forEach((e, i) =>
-    insertExp.run(e.company, e.job_title || e.role || "Role", e.duration || "Present", json(e.descriptions || e.bullets), e.sort_order ?? i + 1)
+    add(`INSERT INTO experiences (company, job_title, duration, descriptions, sort_order) VALUES (?, ?, ?, ?, ?)`, [
+      e.company,
+      e.job_title || e.role || "Role",
+      e.duration || "Present",
+      json(e.descriptions || e.bullets),
+      e.sort_order ?? i + 1,
+    ])
   );
 
-  const insertTl = db.prepare(
-    `INSERT INTO timeline_events (title, description, year, type, branch, branch_event, details, sort_order)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-  );
   seedData.timeline.forEach((t, i) =>
-    insertTl.run(
-      t.title,
-      t.description,
-      t.year || t.timeframe || "",
-      t.type || "idea",
-      t.branch || null,
-      t.branch_event || null,
-      json(t.details),
-      t.sort_order ?? i + 1
+    add(
+      `INSERT INTO timeline_events (title, description, year, type, branch, branch_event, details, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [t.title, t.description, t.year || t.timeframe || "", t.type || "idea", t.branch || null, t.branch_event || null, json(t.details), t.sort_order ?? i + 1]
     )
   );
 
-  const insertTech = db.prepare(
-    `INSERT INTO tech_stack (name, category, icon_name, color, sort_order) VALUES (?, ?, ?, ?, ?)`
-  );
   seedData.techStack.forEach((t, i) =>
-    insertTech.run(t.name, t.category || "General", t.icon_name, t.color || "#64D98A", t.sort_order ?? i + 1)
+    add(`INSERT INTO tech_stack (name, category, icon_name, color, sort_order) VALUES (?, ?, ?, ?, ?)`, [
+      t.name,
+      t.category || "General",
+      t.icon_name,
+      t.color || "#64D98A",
+      t.sort_order ?? i + 1,
+    ])
   );
 
-  const insertSetting = db.prepare(`INSERT INTO site_settings (setting_key, setting_value) VALUES (?, ?)`);
-  for (const [key, value] of Object.entries(seedData.settings || {})) insertSetting.run(key, JSON.stringify(value));
-});
+  for (const [key, value] of Object.entries(seedData.settings || {})) {
+    add(`INSERT INTO site_settings (setting_key, setting_value) VALUES (?, ?)`, [key, JSON.stringify(value)]);
+  }
+
+  await db.client.batch(stmts, "write");
+}
 
 // Creates the first admin from ADMIN_USERNAME / ADMIN_EMAIL / ADMIN_PASSWORD, only when none exists.
 // There is deliberately no HTTP route that creates admins.
 async function ensureAdmin() {
-  const { count } = db.prepare("SELECT COUNT(*) AS count FROM admin_users").get();
+  const { count } = await db.get("SELECT COUNT(*) AS count FROM admin_users");
   if (count > 0) return;
   const { username, email, password } = seedData.admin;
   if (!username || !email || !password) {
@@ -130,29 +122,49 @@ async function ensureAdmin() {
     return;
   }
   const hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-  db.prepare("INSERT INTO admin_users (username, email, password_hash) VALUES (?, ?, ?)").run(username, email, hash);
+  await db.run("INSERT INTO admin_users (username, email, password_hash) VALUES (?, ?, ?)", [username, email, hash]);
   console.log(`✅ Admin account created for '${username}'. Remove ADMIN_PASSWORD from the environment now.`);
 }
 
+// Files that ship in public/uploads are copied into the uploads table once, so existing
+// project covers keep working when files are served from the database.
+const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".pdf": "application/pdf", ".mp4": "video/mp4", ".webm": "video/webm" };
+async function seedBundledUploads() {
+  const dir = path.resolve(__dirname, "../../public/uploads");
+  if (!fs.existsSync(dir)) return;
+  for (const name of fs.readdirSync(dir)) {
+    const mime = MIME[path.extname(name).toLowerCase()];
+    if (!mime || name.startsWith(".")) continue;
+    const exists = await db.get("SELECT 1 AS x FROM uploads WHERE name = ?", [name]);
+    if (exists) continue;
+    const data = fs.readFileSync(path.join(dir, name));
+    await db.run("INSERT INTO uploads (name, mime, size, data) VALUES (?, ?, ?, ?)", [name, mime, data.length, data]);
+  }
+}
+
 async function initDatabase(force = false) {
-  applySchema();
-  const { count } = db.prepare("SELECT COUNT(*) AS count FROM site_profile").get();
+  await db.ready();
+  const { count } = await db.get("SELECT COUNT(*) AS count FROM site_profile");
   if (force || count === 0) {
-    seedContent();
+    await seedContent();
     console.log(force ? "♻️  Portfolio content reset from seed." : "🌱 Empty database seeded with portfolio content.");
   }
   await ensureAdmin();
-  console.log(`🗄️  SQLite ready at ${DB_PATH}`);
+  await seedBundledUploads();
+  console.log(`🗄️  Database ready (${db.isRemote ? "Turso" : db.DB_PATH})`);
   return true;
 }
 
 if (require.main === module) {
   initDatabase(process.argv.includes("--force"))
-    .then(() => process.exit(0))
+    .then(() => {
+      db.close();
+      process.exit(0);
+    })
     .catch((err) => {
       console.error(err);
       process.exit(1);
     });
 }
 
-module.exports = { initDatabase, applySchema, BCRYPT_ROUNDS };
+module.exports = { initDatabase, BCRYPT_ROUNDS };

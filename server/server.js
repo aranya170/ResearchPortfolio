@@ -9,7 +9,7 @@ const rateLimit = require("express-rate-limit");
 const { initDatabase } = require("./db/initDb");
 const { close: closeDb } = require("./config/db");
 const { pruneAudit } = require("./lib/audit");
-const { uploadsDir } = require("./controllers/uploadController");
+const { serveUpload } = require("./controllers/uploadController");
 const apiRoutes = require("./routes/api");
 
 const app = express();
@@ -59,21 +59,8 @@ app.use("/api/admin/upload", limiter(60 * 60 * 1000, 60, "Upload limit reached. 
 
 app.use(express.json({ limit: "1mb" }));
 
-// Uploaded files are served inert: no sniffing, no scripts, sandboxed if opened directly.
-app.use(
-  "/uploads",
-  express.static(uploadsDir, {
-    dotfiles: "deny",
-    index: false,
-    setHeaders: (res) => {
-      // Public images: allow cross-origin reads so the site can measure cover brightness
-      res.setHeader("Access-Control-Allow-Origin", "*");
-      res.setHeader("X-Content-Type-Options", "nosniff");
-      res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox");
-      res.setHeader("Cache-Control", "public, max-age=604800, immutable");
-    },
-  })
-);
+// Uploaded files live in the database; see uploadController.serveUpload for the inert headers.
+app.get("/uploads/:name", serveUpload);
 app.use(
   "/assets",
   express.static(path.join(__dirname, "../public/assets"), {
@@ -101,7 +88,7 @@ app.use((err, req, res, next) => {
 
 async function start() {
   await initDatabase(false);
-  pruneAudit();
+  await pruneAudit();
   const server = app.listen(PORT, () => {
     console.log(`🚀 Portfolio API listening on http://localhost:${PORT} (${isProd ? "production" : "development"})`);
   });

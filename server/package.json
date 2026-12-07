@@ -1,7 +1,7 @@
 {
   "name": "portfolio-backend",
   "version": "1.0.0",
-  "description": "SQLite backend API and admin system for Aranya's portfolio",
+  "description": "SQLite/Turso backend API and admin system for Aranya's portfolio",
   "main": "server.js",
   "scripts": {
     "build": "npm install",
@@ -9,13 +9,12 @@
     "dev": "nodemon server.js",
     "seed": "node db/initDb.js --force",
     "admin": "node scripts/updateAdmin.js",
-    "import:pg": "node scripts/importFromPostgres.js",
     "check": "node --check server.js && node -e \"require('./routes/api')\"",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
+    "@libsql/client": "^0.15.15",
     "bcryptjs": "^2.4.3",
-    "better-sqlite3": "^12.11.1",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.22.3",

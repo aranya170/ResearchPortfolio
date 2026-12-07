@@ -1,5 +1,6 @@
 const bcrypt = require("bcryptjs");
-const { db, now, getStatus } = require("../config/db");
+const db = require("../config/db");
+const { now, getStatus } = db;
 const content = require("../db/content");
 const { initDatabase } = require("../db/initDb");
 const { audit } = require("../lib/audit");
@@ -34,28 +35,30 @@ function setClause(fields, extra = {}) {
 }
 
 // ==================== DASHBOARD ====================
-exports.getStats = handle("get stats", (req, res) => {
-  const count = (sql) => db.prepare(sql).get().c;
-  const lastLogin = db
-    .prepare(
-      `SELECT created_at, ip FROM audit_log WHERE action = 'login.success' AND user_id = ?
-       ORDER BY id DESC LIMIT 1 OFFSET 1`
-    )
-    .get(req.user.id);
-  const failedLogins24h = count(
-    `SELECT COUNT(*) c FROM audit_log WHERE action IN ('login.failed','login.locked') AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')`
+exports.getStats = handle("get stats", async (req, res) => {
+  const row = await db.get(
+    `SELECT
+       (SELECT COUNT(*) FROM projects) AS projectsCount,
+       (SELECT COUNT(*) FROM experiences) AS experienceCount,
+       (SELECT COUNT(*) FROM timeline_events) AS timelineCount,
+       (SELECT COUNT(*) FROM tech_stack) AS techStackCount,
+       (SELECT COUNT(*) FROM contact_messages WHERE is_read = 0) AS unreadMessagesCount,
+       (SELECT COUNT(*) FROM contact_messages) AS totalMessagesCount,
+       (SELECT COUNT(*) FROM audit_log WHERE action IN ('login.failed','login.locked')
+          AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')) AS failedLogins24h`
   );
+  const lastLogin = await db.get(
+    `SELECT created_at, ip FROM audit_log WHERE action = 'login.success' AND user_id = ?
+     ORDER BY id DESC LIMIT 1 OFFSET 1`,
+    [req.user.id]
+  );
+  const { failedLogins24h, ...counts } = row;
   return res.json({
     success: true,
     data: {
-      database: getStatus(),
+      database: await getStatus(),
       mailer: { configured: mailConfig().configured },
-      projectsCount: count("SELECT COUNT(*) c FROM projects"),
-      experienceCount: count("SELECT COUNT(*) c FROM experiences"),
-      timelineCount: count("SELECT COUNT(*) c FROM timeline_events"),
-      techStackCount: count("SELECT COUNT(*) c FROM tech_stack"),
-      unreadMessagesCount: count("SELECT COUNT(*) c FROM contact_messages WHERE is_read = 0"),
-      totalMessagesCount: count("SELECT COUNT(*) c FROM contact_messages"),
+      ...counts,
       security: { previousLogin: lastLogin || null, failedLogins24h },
     },
   });
@@ -64,7 +67,7 @@ exports.getStats = handle("get stats", (req, res) => {
 // Destructive: requires the admin's password again.
 exports.reseedDatabase = handle("reset content", async (req, res) => {
   const password = typeof req.body?.password === "string" ? req.body.password : "";
-  const user = db.prepare("SELECT password_hash FROM admin_users WHERE id = ?").get(req.user.id);
+  const user = await db.get("SELECT password_hash FROM admin_users WHERE id = ?", [req.user.id]);
   if (!password || !user || !(await bcrypt.compare(password, user.password_hash))) {
     audit(req, "content.reset", { success: false });
     return res.status(403).json({ success: false, message: "Password confirmation failed" });
@@ -95,9 +98,9 @@ exports.testEmailDelivery = handle("send test email", async (req, res) => {
   return res.json({ success: true, message: "Test email sent." });
 });
 
-exports.getAuditLog = handle("load activity", (req, res) => {
+exports.getAuditLog = handle("load activity", async (req, res) => {
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 500);
-  const rows = db.prepare("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?").all(limit);
+  const rows = await db.all("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", [limit]);
   return res.json({ success: true, data: rows.map((r) => ({ ...r, success: Boolean(r.success) })) });
 });
 
@@ -113,13 +116,15 @@ const PROFILE_SPEC = {
   show_stars: { check: v.bool },
 };
 
-exports.updateSiteProfile = handle("update intro", (req, res) => {
+exports.updateSiteProfile = handle("update intro", async (req, res) => {
   const fields = v.pick(req.body, PROFILE_SPEC, { partial: true });
-  db.prepare("INSERT OR IGNORE INTO site_profile (id) VALUES (1)").run();
   const { sql, values } = setClause(fields, { updated_at: now() });
-  db.prepare(`UPDATE site_profile SET ${sql} WHERE id = 1`).run(...values);
+  await db.transaction(async (tx) => {
+    await tx.run("INSERT OR IGNORE INTO site_profile (id) VALUES (1)");
+    await tx.run(`UPDATE site_profile SET ${sql} WHERE id = 1`, values);
+  });
   audit(req, "intro.update", { target: Object.keys(fields).join(",") });
-  return res.json({ success: true, message: "Intro saved", data: content.getProfile() });
+  return res.json({ success: true, message: "Intro saved", data: await content.getProfile() });
 });
 
 // ==================== 2. ABOUT ====================
@@ -152,13 +157,15 @@ const ABOUT_SPEC = {
   contact_button_text: { check: t(100) },
 };
 
-exports.updateAbout = handle("update about", (req, res) => {
+exports.updateAbout = handle("update about", async (req, res) => {
   const fields = v.pick(req.body, ABOUT_SPEC, { partial: true });
-  db.prepare("INSERT OR IGNORE INTO about_section (id) VALUES (1)").run();
   const { sql, values } = setClause(fields, { updated_at: now() });
-  db.prepare(`UPDATE about_section SET ${sql} WHERE id = 1`).run(...values);
+  await db.transaction(async (tx) => {
+    await tx.run("INSERT OR IGNORE INTO about_section (id) VALUES (1)");
+    await tx.run(`UPDATE about_section SET ${sql} WHERE id = 1`, values);
+  });
   audit(req, "about.update", { target: Object.keys(fields).join(",") });
-  return res.json({ success: true, message: "About section saved", data: content.getAbout() });
+  return res.json({ success: true, message: "About section saved", data: await content.getAbout() });
 });
 
 // ==================== 3. PROJECTS ====================
@@ -191,12 +198,14 @@ function cleanFiles(files) {
   });
 }
 
-const replaceFiles = (projectId, files) => {
-  db.prepare("DELETE FROM project_files WHERE project_id = ?").run(projectId);
-  const insert = db.prepare(
-    "INSERT INTO project_files (project_id, name, type, content, language, sort_order) VALUES (?, ?, ?, ?, ?, ?)"
-  );
-  files.forEach((f) => insert.run(projectId, f.name, f.type, f.content, f.language, f.sort_order));
+const replaceFiles = async (tx, projectId, files) => {
+  await tx.run("DELETE FROM project_files WHERE project_id = ?", [projectId]);
+  for (const f of files) {
+    await tx.run(
+      "INSERT INTO project_files (project_id, name, type, content, language, sort_order) VALUES (?, ?, ?, ?, ?, ?)",
+      [projectId, f.name, f.type, f.content, f.language, f.sort_order]
+    );
+  }
 };
 
 // Older clients send video_url instead of video.
@@ -205,42 +214,43 @@ const normaliseProjectBody = (body) =>
     ? { ...body, video: body.video_url }
     : body;
 
-exports.getProjects = handle("load projects", (req, res) => res.json({ success: true, data: content.listProjects() }));
+exports.getProjects = handle("load projects", async (req, res) => res.json({ success: true, data: await content.listProjects() }));
 
-exports.createProject = handle("create project", (req, res) => {
+exports.createProject = handle("create project", async (req, res) => {
   const body = normaliseProjectBody(req.body);
   const fields = v.pick(body, PROJECT_SPEC);
   const files = body.files !== undefined ? cleanFiles(body.files) : [];
-  const id = db.transaction(() => {
-    const keys = Object.keys(fields);
-    const { lastInsertRowid } = db
-      .prepare(`INSERT INTO projects (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`)
-      .run(...keys.map((k) => fields[k]));
-    replaceFiles(lastInsertRowid, files);
+  const keys = Object.keys(fields);
+  const id = await db.transaction(async (tx) => {
+    const { lastInsertRowid } = await tx.run(
+      `INSERT INTO projects (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`,
+      keys.map((k) => fields[k])
+    );
+    await replaceFiles(tx, lastInsertRowid, files);
     return lastInsertRowid;
-  })();
+  });
   audit(req, "project.create", { target: `${id}: ${fields.name}` });
-  return res.status(201).json({ success: true, message: "Project created", data: content.getProject(id) });
+  return res.status(201).json({ success: true, message: "Project created", data: await content.getProject(id) });
 });
 
-exports.updateProject = handle("update project", (req, res) => {
+exports.updateProject = handle("update project", async (req, res) => {
   const id = parseId(req.params.id);
   const body = normaliseProjectBody(req.body);
   const fields = v.pick(body, PROJECT_SPEC, { partial: true });
   const files = body.files !== undefined ? cleanFiles(body.files) : null;
-  const found = db.transaction(() => {
-    if (!db.prepare("SELECT id FROM projects WHERE id = ?").get(id)) return false;
-    const { sql, values } = setClause(fields, { updated_at: now() });
-    db.prepare(`UPDATE projects SET ${sql} WHERE id = ?`).run(...values, id);
-    if (files) replaceFiles(id, files);
+  const { sql, values } = setClause(fields, { updated_at: now() });
+  const found = await db.transaction(async (tx) => {
+    if (!(await tx.get("SELECT id FROM projects WHERE id = ?", [id]))) return false;
+    await tx.run(`UPDATE projects SET ${sql} WHERE id = ?`, [...values, id]);
+    if (files) await replaceFiles(tx, id, files);
     return true;
-  })();
+  });
   if (!found) return notFound(res, "Project");
   audit(req, "project.update", { target: id });
-  return res.json({ success: true, message: "Project saved", data: content.getProject(id) });
+  return res.json({ success: true, message: "Project saved", data: await content.getProject(id) });
 });
 
-exports.reorderProjects = handle("reorder projects", (req, res) => {
+exports.reorderProjects = handle("reorder projects", async (req, res) => {
   const items = req.body?.items;
   if (!Array.isArray(items) || items.length > 500) throw new v.ValidationError("items must be a list");
   const order = items.map((item, i) => {
@@ -250,17 +260,27 @@ exports.reorderProjects = handle("reorder projects", (req, res) => {
       sort: isObj && item.sort_order !== undefined ? v.int(item.sort_order, "sort_order") : i + 1,
     };
   });
-  const stmt = db.prepare("UPDATE projects SET sort_order = ?, updated_at = ? WHERE id = ?");
-  db.transaction(() => order.forEach(({ id, sort }) => stmt.run(sort, now(), id)))();
+  const stamp = now();
+  await db.client.batch(
+    order.map(({ id, sort }) => ({ sql: "UPDATE projects SET sort_order = ?, updated_at = ? WHERE id = ?", args: [sort, stamp, id] })),
+    "write"
+  );
   audit(req, "project.reorder", { target: `${order.length} items` });
   return res.json({ success: true, message: "Order saved" });
 });
 
-exports.deleteProject = handle("delete project", (req, res) => {
+exports.deleteProject = handle("delete project", async (req, res) => {
   const id = parseId(req.params.id);
-  const row = db.prepare("SELECT name FROM projects WHERE id = ?").get(id);
+  const row = await db.get("SELECT name FROM projects WHERE id = ?", [id]);
   if (!row) return notFound(res, "Project");
-  db.prepare("DELETE FROM projects WHERE id = ?").run(id);
+  // Explicit child delete: remote connections may not have foreign-key cascades enabled.
+  await db.client.batch(
+    [
+      { sql: "DELETE FROM project_files WHERE project_id = ?", args: [id] },
+      { sql: "DELETE FROM projects WHERE id = ?", args: [id] },
+    ],
+    "write"
+  );
   audit(req, "project.delete", { target: `${id}: ${row.name}` });
   return res.json({ success: true, message: "Project deleted" });
 });
@@ -268,31 +288,32 @@ exports.deleteProject = handle("delete project", (req, res) => {
 // ==================== GENERIC LIST CRUD (experience, timeline, tech stack) ====================
 function listCrud({ table, label, auditKey, spec }) {
   return {
-    list: handle(`load ${label}`, (req, res) => res.json({ success: true, data: content.listRows(table) })),
+    list: handle(`load ${label}`, async (req, res) => res.json({ success: true, data: await content.listRows(table) })),
 
-    create: handle(`create ${label}`, (req, res) => {
+    create: handle(`create ${label}`, async (req, res) => {
       const fields = v.pick(req.body, spec);
       const keys = Object.keys(fields);
-      const { lastInsertRowid } = db
-        .prepare(`INSERT INTO ${table} (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`)
-        .run(...keys.map((k) => fields[k]));
+      const { lastInsertRowid } = await db.run(
+        `INSERT INTO ${table} (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`,
+        keys.map((k) => fields[k])
+      );
       audit(req, `${auditKey}.create`, { target: lastInsertRowid });
-      return res.status(201).json({ success: true, message: `${label} created`, data: content.getRow(table, lastInsertRowid) });
+      return res.status(201).json({ success: true, message: `${label} created`, data: await content.getRow(table, lastInsertRowid) });
     }),
 
-    update: handle(`update ${label}`, (req, res) => {
+    update: handle(`update ${label}`, async (req, res) => {
       const id = parseId(req.params.id);
       const fields = v.pick(req.body, spec, { partial: true });
       const { sql, values } = setClause(fields, { updated_at: now() });
-      const { changes } = db.prepare(`UPDATE ${table} SET ${sql} WHERE id = ?`).run(...values, id);
+      const { changes } = await db.run(`UPDATE ${table} SET ${sql} WHERE id = ?`, [...values, id]);
       if (!changes) return notFound(res, label);
       audit(req, `${auditKey}.update`, { target: id });
-      return res.json({ success: true, message: `${label} saved`, data: content.getRow(table, id) });
+      return res.json({ success: true, message: `${label} saved`, data: await content.getRow(table, id) });
     }),
 
-    remove: handle(`delete ${label}`, (req, res) => {
+    remove: handle(`delete ${label}`, async (req, res) => {
       const id = parseId(req.params.id);
-      const { changes } = db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id);
+      const { changes } = await db.run(`DELETE FROM ${table} WHERE id = ?`, [id]);
       if (!changes) return notFound(res, label);
       audit(req, `${auditKey}.delete`, { target: id });
       return res.json({ success: true, message: `${label} deleted` });
@@ -382,31 +403,31 @@ exports.updateTechStackItem = techStackCrud.update;
 exports.deleteTechStackItem = techStackCrud.remove;
 
 // ==================== 7. MESSAGES ====================
-exports.getMessages = handle("load messages", (req, res) => {
-  const rows = db.prepare("SELECT id, name, email, message, is_read, created_at FROM contact_messages ORDER BY id DESC").all();
+exports.getMessages = handle("load messages", async (req, res) => {
+  const rows = await db.all("SELECT id, name, email, message, is_read, created_at FROM contact_messages ORDER BY id DESC");
   return res.json({ success: true, data: rows.map((m) => ({ ...m, is_read: Boolean(m.is_read) })) });
 });
 
-exports.markMessageRead = handle("update message", (req, res) => {
+exports.markMessageRead = handle("update message", async (req, res) => {
   const id = parseId(req.params.id);
   const isRead = req.body?.is_read !== false;
-  const { changes } = db.prepare("UPDATE contact_messages SET is_read = ? WHERE id = ?").run(isRead ? 1 : 0, id);
+  const { changes } = await db.run("UPDATE contact_messages SET is_read = ? WHERE id = ?", [isRead ? 1 : 0, id]);
   if (!changes) return notFound(res, "Message");
   return res.json({ success: true, data: { id, is_read: isRead } });
 });
 
-exports.deleteMessage = handle("delete message", (req, res) => {
+exports.deleteMessage = handle("delete message", async (req, res) => {
   const id = parseId(req.params.id);
-  const { changes } = db.prepare("DELETE FROM contact_messages WHERE id = ?").run(id);
+  const { changes } = await db.run("DELETE FROM contact_messages WHERE id = ?", [id]);
   if (!changes) return notFound(res, "Message");
   audit(req, "message.delete", { target: id });
   return res.json({ success: true, message: "Message deleted" });
 });
 
 // ==================== 8. SETTINGS ====================
-exports.getSettings = handle("load settings", (req, res) => res.json({ success: true, data: content.getSettings() }));
+exports.getSettings = handle("load settings", async (req, res) => res.json({ success: true, data: await content.getSettings() }));
 
-exports.updateSettings = handle("save settings", (req, res) => {
+exports.updateSettings = handle("save settings", async (req, res) => {
   const { settings } = req.body || {};
   if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
     throw new v.ValidationError("Expected { settings: { key: value } }");
@@ -417,11 +438,15 @@ exports.updateSettings = handle("save settings", (req, res) => {
     if (!/^[a-zA-Z][a-zA-Z0-9_]{0,39}$/.test(key)) throw new v.ValidationError(`Invalid setting name: ${key}`);
     return [key, v.settingsValue(value, key)];
   });
-  const upsert = db.prepare(
-    `INSERT INTO site_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)
-     ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = excluded.updated_at`
+  const stamp = now();
+  await db.client.batch(
+    cleaned.map(([k, val]) => ({
+      sql: `INSERT INTO site_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)
+            ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = excluded.updated_at`,
+      args: [k, val, stamp],
+    })),
+    "write"
   );
-  db.transaction(() => cleaned.forEach(([k, val]) => upsert.run(k, val, now())))();
   audit(req, "settings.update", { target: cleaned.map(([k]) => k).join(",") });
-  return res.json({ success: true, message: "Settings saved", data: content.getSettings() });
+  return res.json({ success: true, message: "Settings saved", data: await content.getSettings() });
 });

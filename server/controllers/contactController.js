@@ -1,4 +1,4 @@
-const { db } = require("../config/db");
+const db = require("../config/db");
 const { createTransporter, mailConfig } = require("../lib/mailer");
 
 const EMAIL_RE = /^[^\s@<>"',;()\\]+@[^\s@<>"',;()\\]+\.[a-z]{2,}$/i;
@@ -35,7 +35,7 @@ exports.submitContactMessage = async (req, res) => {
   if (message.length > 5000) return res.status(400).json({ success: false, message: "Message must be 5000 characters or fewer" });
 
   try {
-    db.prepare("INSERT INTO contact_messages (name, email, message, ip) VALUES (?, ?, ?, ?)").run(name, email, message, req.ip || null);
+    await db.run("INSERT INTO contact_messages (name, email, message, ip) VALUES (?, ?, ?, ?)", [name, email, message, req.ip || null]);
   } catch (err) {
     console.error("Save contact message error:", err);
     return res.status(500).json({ success: false, message: "Failed to send message. Please try again later." });

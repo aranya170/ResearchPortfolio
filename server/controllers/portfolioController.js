@@ -1,10 +1,19 @@
 const content = require("../db/content");
 
 // All public portfolio sections in one payload.
-exports.getPortfolioData = (req, res) => {
+exports.getPortfolioData = async (req, res) => {
   try {
+    const [list, siteProfile, about, experiences, timeline, techStack, settings] = await Promise.all([
+      content.listProjects(),
+      content.getProfile(),
+      content.getAbout(),
+      content.listRows("experiences"),
+      content.listRows("timeline_events"),
+      content.listRows("tech_stack"),
+      content.getSettings(),
+    ]);
     const projects = {};
-    for (const p of content.listProjects()) {
+    for (const p of list) {
       const cat = p.category || "Software";
       (projects[cat] ||= []).push({
         id: p.id,
@@ -29,13 +38,13 @@ exports.getPortfolioData = (req, res) => {
     return res.json({
       success: true,
       data: {
-        siteProfile: content.getProfile(),
-        about: content.getAbout(),
+        siteProfile,
+        about,
         projects,
-        experiences: content.listRows("experiences").map(strip),
-        timeline: content.listRows("timeline_events").map(strip),
-        techStack: content.listRows("tech_stack").map(strip),
-        settings: content.getSettings(),
+        experiences: experiences.map(strip),
+        timeline: timeline.map(strip),
+        techStack: techStack.map(strip),
+        settings,
       },
     });
   } catch (err) {

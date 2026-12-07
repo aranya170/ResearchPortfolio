@@ -2,7 +2,7 @@ const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 const path = require("path");
 require("dotenv").config({ path: path.join(__dirname, "../.env") });
-const { db } = require("../config/db");
+const db = require("../config/db");
 
 // Never fall back to a hardcoded secret: anyone reading the repo could forge admin tokens.
 // In development a random per-process secret is used (sessions reset on restart).
@@ -19,7 +19,7 @@ if (!JWT_SECRET || JWT_SECRET.length < 32 || WEAK_SECRET.test(JWT_SECRET)) {
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "2h";
 const JWT_OPTIONS = { issuer: "portfolio-api", audience: "portfolio-admin" };
 
-const findUser = db.prepare("SELECT id, username, email, token_version FROM admin_users WHERE id = ?");
+const findUser = (id) => db.get("SELECT id, username, email, token_version FROM admin_users WHERE id = ?", [id]);
 
 function signToken(user) {
   return jwt.sign({ sub: String(user.id), tv: user.token_version }, JWT_SECRET, {
@@ -32,7 +32,7 @@ function signToken(user) {
 
 // Verifies the bearer token AND that the account still exists with the same token version,
 // so logout, password changes and deleted accounts revoke sessions immediately.
-function authenticateToken(req, res, next) {
+async function authenticateToken(req, res, next) {
   const header = req.get("authorization") || "";
   const [scheme, token] = header.split(" ");
   if (scheme !== "Bearer" || !token) {
@@ -46,7 +46,13 @@ function authenticateToken(req, res, next) {
     return res.status(401).json({ success: false, message: "Session expired. Please sign in again." });
   }
 
-  const user = findUser.get(Number(payload.sub));
+  let user;
+  try {
+    user = await findUser(Number(payload.sub));
+  } catch (err) {
+    console.error("Auth lookup failed:", err.message);
+    return res.status(503).json({ success: false, message: "Service temporarily unavailable" });
+  }
   if (!user || user.token_version !== payload.tv) {
     return res.status(401).json({ success: false, message: "Session expired. Please sign in again." });
   }

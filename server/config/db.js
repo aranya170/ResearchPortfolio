@@ -1,36 +1,19 @@
 const path = require("path");
 const fs = require("fs");
-const Database = require("better-sqlite3");
+const { createClient } = require("@libsql/client");
 require("dotenv").config({ path: path.join(__dirname, "../.env") });
 
-// The database file lives outside the repo's tracked files (server/data is git-ignored).
-// On a host with a persistent disk, point DB_PATH at a file on that disk.
+// Production: a hosted Turso (libSQL) database, set with TURSO_DATABASE_URL + TURSO_AUTH_TOKEN.
+// Development and tests: a plain local SQLite file (DB_PATH, default server/data/portfolio.db).
+const REMOTE_URL = (process.env.TURSO_DATABASE_URL || "").trim();
 const DB_PATH = path.resolve(process.env.DB_PATH || path.join(__dirname, "../data/portfolio.db"));
-fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+if (!REMOTE_URL) fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
-const db = new Database(DB_PATH);
-db.pragma("journal_mode = WAL");
-db.pragma("foreign_keys = ON");
-db.pragma("busy_timeout = 5000");
-db.pragma("synchronous = NORMAL");
-// Apply the (idempotent) schema immediately so modules can prepare statements at load time.
-db.exec(fs.readFileSync(path.join(__dirname, "../db/schema.sql"), "utf8"));
-
-// Columns added after a table was first created. CREATE TABLE IF NOT EXISTS leaves existing
-// tables alone, so add any that are missing (each ALTER is a no-op once applied).
-const MIGRATIONS = {
-  timeline_events: {
-    branch: "TEXT",
-    branch_event: "TEXT",
-    details: "TEXT NOT NULL DEFAULT '[]'",
-  },
-};
-for (const [table, columns] of Object.entries(MIGRATIONS)) {
-  const existing = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
-  for (const [column, type] of Object.entries(columns)) {
-    if (!existing.has(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
-  }
-}
+const client = createClient(
+  REMOTE_URL
+    ? { url: REMOTE_URL, authToken: process.env.TURSO_AUTH_TOKEN }
+    : { url: `file:${DB_PATH.split(path.sep).join("/")}` }
+);
 
 const now = () => new Date().toISOString();
 
@@ -45,31 +28,109 @@ function parseJson(value, fallback) {
   }
 }
 
-function getStatus() {
-  // WAL mode keeps recent writes in the -wal file until checkpoint, so count both.
+// Small query helpers over any libSQL executor (the client or an open transaction).
+const plain = (row) => (row ? { ...row } : null);
+function helpers(exec) {
+  const run = async (sql, args = []) => {
+    const rs = await exec.execute({ sql, args });
+    return { changes: rs.rowsAffected, lastInsertRowid: rs.lastInsertRowid === undefined ? null : Number(rs.lastInsertRowid) };
+  };
+  return {
+    all: async (sql, args = []) => (await exec.execute({ sql, args })).rows.map(plain),
+    get: async (sql, args = []) => plain((await exec.execute({ sql, args })).rows[0]),
+    run,
+  };
+}
+
+const base = helpers(client);
+
+// Runs fn(tx) in a write transaction; commits on success, rolls back on any error.
+async function transaction(fn) {
+  const tx = await client.transaction("write");
+  try {
+    const result = await fn(helpers(tx));
+    await tx.commit();
+    return result;
+  } catch (err) {
+    await tx.rollback().catch(() => {});
+    throw err;
+  } finally {
+    tx.close();
+  }
+}
+
+// Columns added after a table was first created (CREATE TABLE IF NOT EXISTS leaves old tables alone).
+const MIGRATIONS = {
+  timeline_events: {
+    branch: "TEXT",
+    branch_event: "TEXT",
+    details: "TEXT NOT NULL DEFAULT '[]'",
+  },
+};
+
+// Applies the idempotent schema and migrations once; every query path awaits this first.
+let readyPromise = null;
+function ready() {
+  if (!readyPromise) {
+    readyPromise = (async () => {
+      if (!REMOTE_URL) {
+        await client.execute("PRAGMA journal_mode = WAL").catch(() => {});
+        await client.execute("PRAGMA busy_timeout = 5000").catch(() => {});
+      }
+      await client.execute("PRAGMA foreign_keys = ON").catch(() => {});
+      await client.executeMultiple(fs.readFileSync(path.join(__dirname, "../db/schema.sql"), "utf8"));
+      for (const [table, columns] of Object.entries(MIGRATIONS)) {
+        const existing = new Set((await base.all(`PRAGMA table_info(${table})`)).map((c) => c.name));
+        for (const [column, type] of Object.entries(columns)) {
+          if (!existing.has(column)) await client.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+        }
+      }
+    })();
+  }
+  return readyPromise;
+}
+
+async function getStatus() {
+  const version = (await base.get("SELECT sqlite_version() AS v"))?.v;
   let sizeBytes = 0;
-  for (const file of [DB_PATH, `${DB_PATH}-wal`]) {
-    try {
-      sizeBytes += fs.statSync(file).size;
-    } catch {
-      /* not created yet */
+  if (REMOTE_URL) {
+    const pages = await base.get("PRAGMA page_count").catch(() => null);
+    const size = await base.get("PRAGMA page_size").catch(() => null);
+    if (pages && size) sizeBytes = Number(Object.values(pages)[0]) * Number(Object.values(size)[0]);
+  } else {
+    for (const file of [DB_PATH, `${DB_PATH}-wal`]) {
+      try {
+        sizeBytes += fs.statSync(file).size;
+      } catch {
+        /* not created yet */
+      }
     }
   }
   return {
-    engine: "SQLite",
-    version: db.prepare("SELECT sqlite_version() AS v").get().v,
-    file: path.basename(DB_PATH),
+    engine: REMOTE_URL ? "Turso (libSQL)" : "SQLite",
+    version,
+    file: REMOTE_URL ? new URL(REMOTE_URL.replace(/^libsql:/, "https:")).hostname : path.basename(DB_PATH),
     sizeBytes,
-    journalMode: db.pragma("journal_mode", { simple: true }),
   };
 }
 
 function close() {
   try {
-    db.close();
+    client.close();
   } catch {
     /* already closed */
   }
 }
 
-module.exports = { db, DB_PATH, now, parseJson, getStatus, close };
+module.exports = {
+  ...base,
+  transaction,
+  ready,
+  now,
+  parseJson,
+  getStatus,
+  close,
+  DB_PATH,
+  isRemote: Boolean(REMOTE_URL),
+  client,
+};
