@@ -396,7 +396,8 @@ export default function Projects() {
   const { portfolio } = usePortfolio();
   const rawProjects = portfolio.projects;
 
-  const [activeCategory, setActiveCategory] = useState("All");
+  // null = not chosen yet: show the first category (e.g. Research & AI) until the visitor picks one
+  const [chosenCategory, setActiveCategory] = useState(null);
   const [selectedProject, setSelectedProject] = useState(null);
   const closeModal = useCallback(() => setSelectedProject(null), []);
 
@@ -429,6 +430,7 @@ export default function Projects() {
   }, [allProjects]);
 
   const categories = useMemo(() => [...new Set(allProjects.map((p) => p.category))], [allProjects]);
+  const activeCategory = chosenCategory ?? categories[0] ?? "All";
   const visibleProjects =
     activeCategory === "All" ? allProjects : allProjects.filter((p) => p.category === activeCategory);
   const githubUrl = portfolio.settings?.socials?.github || "https://github.com/aranya170";
