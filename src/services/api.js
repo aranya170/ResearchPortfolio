@@ -1,6 +1,6 @@
-// Production API (Express on Render). Fixed here so the live site never depends on a
+// Production API (Express on Render free + Neon).
 // hosting provider's build settings; local development uses the local backend instead.
-export const PROD_API_URL = "https://researchportfolio.onrender.com/api";
+export const PROD_API_URL = "https://aranya-portfolio-api.onrender.com/api";
 const LOCAL_API_URL = "http://localhost:5000/api";
 
 export const getApiBaseUrl = () => {
