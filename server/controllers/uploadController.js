@@ -4,9 +4,25 @@ const path = require("path");
 const fs = require("fs");
 const { audit } = require("../lib/audit");
 
-const uploadsDir = path.resolve(process.env.UPLOADS_DIR || path.join(__dirname, "../../public/uploads"));
+const repoUploadsDir = path.resolve(__dirname, "../../public/uploads");
+const uploadsDir = path.resolve(process.env.UPLOADS_DIR || repoUploadsDir);
 const hardwareVideosDir = path.resolve(__dirname, "../../public/assets/hardware_videos");
 fs.mkdirSync(uploadsDir, { recursive: true });
+
+// When uploads live on a persistent disk (UPLOADS_DIR), copy over the images that ship with
+// the repo so existing project covers keep working. Files already on the disk are never overwritten.
+if (uploadsDir !== repoUploadsDir && fs.existsSync(repoUploadsDir)) {
+  for (const name of fs.readdirSync(repoUploadsDir)) {
+    const target = path.join(uploadsDir, name);
+    if (!name.startsWith(".") && !fs.existsSync(target)) {
+      try {
+        fs.copyFileSync(path.join(repoUploadsDir, name), target);
+      } catch (err) {
+        console.warn(`Could not seed upload ${name}:`, err.message);
+      }
+    }
+  }
+}
 
 const MAX_BYTES = 50 * 1024 * 1024;
 
