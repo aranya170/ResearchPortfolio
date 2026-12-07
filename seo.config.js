@@ -6,14 +6,15 @@ export default {
 
   name: "Aranya Kishor Das",
   // ~60 characters: shown as the blue link in search results
-  title: "Aranya Kishor Das | AI & Robotics Researcher, Bangladesh",
+  title: "Aranya Kishor Das | Software Engineer, AI & Robotics, Bangladesh",
   // ~155 characters: shown under the link in search results
   description:
-    "Aranya Kishor Das is an AI and robotics researcher and software engineer in Dhaka, Bangladesh, President of UIU Robotics Club and creator of RoboNeT.",
+    "Aranya Kishor Das is a software engineer and team lead at ChargeMe OPC in Dhaka, Bangladesh, with a background in AI and robotics research and creator of RoboNeT.",
   shareImage: "/share-card.png",
-  shareImageAlt: "Aranya Kishor Das, AI and robotics researcher and software engineer from Bangladesh",
+  shareImageAlt: "Aranya Kishor Das, software engineer and AI and robotics researcher from Bangladesh",
 
-  jobTitles: ["AI Researcher", "Robotics Researcher", "Software Engineer"],
+  jobTitles: ["Software Engineer", "Team Lead", "AI & Robotics Researcher"],
+  employer: { name: "ChargeMe OPC" },
   knowsAbout: [
     "Artificial Intelligence",
     "Deep Learning",
@@ -29,7 +30,8 @@ export default {
   ],
   location: { locality: "Dhaka", country: "Bangladesh", countryCode: "BD" },
   university: { name: "United International University", url: "https://www.uiu.ac.bd/" },
-  memberOf: [{ name: "UIU Robotics Club", role: "President" }],
+  // Past roles carry their dates so search engines don't present them as current
+  memberOf: [{ name: "UIU Robotics Club", role: "President", startDate: "2024-12", endDate: "2026" }],
 
   // Every profile that is you: helps search engines connect them into one identity.
   // Add your ORCID and ResearchGate URLs here once you have them.

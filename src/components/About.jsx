@@ -31,7 +31,7 @@ const About = () => {
 
   const profileImg = aboutData.profile_image || "/assets/Aranya Kishor Das.png";
   const name = aboutData.name || "Aranya Kishor Das";
-  const role = aboutData.role || "Undergraduate Researcher & Club President";
+  const role = aboutData.role || "Software Engineer (Team Lead)";
   const affiliation = aboutData.affiliation || "United International University";
   const coreFocus = aboutData.core_focus || "Deep Learning, Autonomous Robotics, Kinematics";
   const location = aboutData.location || "Dhaka, Bangladesh";

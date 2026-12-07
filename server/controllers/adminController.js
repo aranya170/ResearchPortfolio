@@ -342,11 +342,21 @@ exports.updateExperience = experienceCrud.update;
 exports.deleteExperience = experienceCrud.remove;
 
 // Git-style branch names: lowercase letters, digits and dashes ("campus", "ms-thesis").
+// Git-style branch names ("campus", "ms-thesis"). A merge milestone may list several,
+// comma-separated ("campus,research"); the first owns its grouped sub-commits.
 const branchName = (value, field) => {
-  const s = v.text(value, field, 40).trim().toLowerCase();
-  if (s === "") return null;
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(s)) throw new v.ValidationError(`${field} may only use letters, numbers and dashes`);
-  return s;
+  const parts = v
+    .text(value, field, 120)
+    .toLowerCase()
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return null;
+  if (parts.length > 4) throw new v.ValidationError(`${field} can list at most 4 branches`);
+  for (const p of parts) {
+    if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(p)) throw new v.ValidationError(`${field} may only use letters, numbers and dashes`);
+  }
+  return [...new Set(parts)].join(",");
 };
 
 // Sub-commits grouped under a milestone: [{ label, items: [{ lead, text }] }]

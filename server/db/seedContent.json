@@ -2,48 +2,48 @@
   "siteProfile": {
     "greeting": "Hi there! I'm ",
     "name": "Aranya Kishor Das",
-    "subtitle": "AI Researcher & Robotics Enthusiast",
-    "subtitle_suffix": "dedicated to Intelligent Systems.",
-    "description": "From building RC cars in highschool to leading UIU Robotics and researching AI, I'm driven by a passion for creating smarter solutions through Deep Learning and Robotics.",
+    "subtitle": "Software Engineer · AI & Robotics",
+    "subtitle_suffix": "building EV charging infrastructure for Bangladesh.",
+    "description": "Software engineer and team lead at ChargeMe OPC, building EV charging infrastructure for Bangladesh. Before that: UIU Robotics, open-source research and more deep learning than is strictly healthy.",
     "cv_url": "/assets/My_CV.pdf",
     "show_robot": true,
     "show_stars": true
   },
   "about": {
-    "title": "Academic Profile & Focus",
+    "title": "Profile & Focus",
     "profile_image": "/assets/Aranya Kishor Das.png",
     "name": "Aranya Kishor Das",
-    "role": "Undergraduate Researcher & Club President",
-    "affiliation": "United International University",
-    "core_focus": "Deep Learning, Autonomous Robotics, Kinematics",
+    "role": "Software Engineer (Team Lead)",
+    "affiliation": "ChargeMe OPC",
+    "core_focus": "EV Charging Platforms, Full-Stack Systems, AI & Robotics",
     "location": "Dhaka, Bangladesh",
     "paragraphs": [
-      "I am an undergraduate research assistant and the President of the UIU Robotics Club at United International University, following a childhood spark for electronics that expanded into web development, deep learning, and artificial intelligence. Driven by a passion for solving puzzles and building things, my background spans computer science, design, and multiple academic offers abroad. Outside of my technical work and leadership roles, I enjoy playing video games, exploring aesthetic interior designs, and collecting cool tech products."
+      "I'm a software engineer and team lead at ChargeMe OPC, where my team builds the charging-station infrastructure for electric vehicles in Bangladesh and the mobile app that makes it easy to use. I studied Computer Science and Engineering at United International University; there I worked as an undergraduate assistant under Dr. Mohammad Nurul Huda, created the open-source RoboNeT repository, and served as President of the UIU Robotics Club. A childhood spark for electronics grew into web development, deep learning and robotics, and I still enjoy building things that move. Outside work I play video games, explore aesthetic interior design and collect cool tech."
     ],
     "pillars": [
       {
         "id": 1,
-        "icon": "cpu",
-        "title": "Robotics & Kinematics",
-        "description": "Engineered high-precision robotic motion control architectures by developing parallel Delta geometry and 4-axis SCARA kinematics, while implementing advanced trajectory planning and real-time multi-motor synchronization."
+        "icon": "code",
+        "title": "EV Charging & Full-Stack",
+        "description": "Leading a team at ChargeMe OPC that builds EV charging-station infrastructure and the mobile app drivers use to find and use it."
       },
       {
         "id": 2,
+        "icon": "cpu",
+        "title": "Robotics & Kinematics",
+        "description": "Engineered high-precision robotic motion control by developing parallel Delta geometry and 4-axis SCARA kinematics, with trajectory planning and real-time multi-motor synchronization."
+      },
+      {
+        "id": 3,
         "icon": "ai",
         "title": "Deep Learning & AI",
-        "description": "Engineered advanced machine learning systems by developing adaptive ensemble learning frameworks, psychometric classification models, and robust computer vision pipelines."
+        "description": "Built adaptive ensemble learning frameworks, psychometric classification models and computer vision pipelines, and co-authored two published image datasets."
       },
       {
-        "id": 1787602262215,
-        "title": "Open Research & Mentorship",
-        "description": "Created the open-source robotics learning repository RoboNeT and served as a Teaching Assistant for IoT & Robotics.",
-        "icon": "book"
-      },
-      {
-        "id": 1787602263192,
-        "title": "Global Recognition",
-        "description": "Evaluated entries across prominent national and international competitions, notably serving as a judge for the World Robot Olympiad 2026, while concurrently earning over 5 awards in nationwide technical contests.",
-        "icon": "award"
+        "id": 4,
+        "icon": "award",
+        "title": "Research & Recognition",
+        "description": "Created RoboNeT, taught IoT & Robotics as a teaching assistant, judged the World Robot Olympiad 2026 and earned 5+ awards in national technical contests."
       }
     ]
   },
@@ -444,12 +444,12 @@
   "experiences": [
     {
       "id": 7,
-      "company": "ChargeMe",
+      "company": "ChargeMe OPC",
       "job_title": "Software Engineer (Team Lead)",
       "duration": "Nov 2026 - Present",
       "descriptions": [
-        "Develop charging station infrastructure in Bangladesh.",
-        "Build mobile application for easier accessibility for EV."
+        "Lead the team developing charging-station infrastructure for electric vehicles in Bangladesh.",
+        "Build the mobile app that makes EV charging easier to find and use."
       ],
       "sort_order": 1
     },
@@ -457,7 +457,7 @@
       "id": 1,
       "company": "United International University",
       "job_title": "Undergraduate Assistant",
-      "duration": "Feb 2024 - Present",
+      "duration": "Feb 2024 - 2026",
       "descriptions": [
         "Served as an Undergraduate Assistant under Professor Dr. Mohammad Nurul Huda.",
         "Created RoboNeT, the first-ever open-source robotics, networking, IoT & data communication repository in Bangladesh.",
@@ -469,13 +469,13 @@
       "id": 2,
       "company": "UIU Robotics Club",
       "job_title": "President",
-      "duration": "Dec 2024 - Present",
+      "duration": "Dec 2024 - 2026",
       "descriptions": [
-        "Strategic Leadership: Directing the organization's overarching strategy, operations, and corporate partnerships to drive success in national competitions.",
-        "Team Mentorship: Actively mentoring sub-team leads across the Software, Hardware, and R&D divisions.",
-        "Technical Training: Planning and executing advanced technical training series, such as \"RoboNeT in Practice.\"",
-        "Financial & Corporate Management: Managing comprehensive finances and securing corporate sponsorships.",
-        "Event Oversight: Directing the execution of large-scale initiatives, including CSE Fest, the Global Robotics and Innovation Competition, and the World Robot Olympiad."
+        "Strategic Leadership: Directed the organization's strategy, operations and corporate partnerships for national competitions.",
+        "Team Mentorship: Mentored sub-team leads across the Software, Hardware and R&D divisions.",
+        "Technical Training: Planned and ran advanced training series such as \"RoboNeT in Practice.\"",
+        "Financial & Corporate Management: Managed the club's finances and secured corporate sponsorships.",
+        "Event Oversight: Directed large-scale events including CSE Fest, the Global Robotics and Innovation Competition and the World Robot Olympiad."
       ],
       "sort_order": 3
     },
@@ -527,29 +527,29 @@
     },
     {
       "title": "Undergraduate Assistant",
-      "year": "Feb 2024 - Present",
+      "year": "Feb 2024 - 2026",
       "type": "research",
-      "branch": null,
-      "branch_event": null,
+      "branch": "research",
+      "branch_event": "checkout",
       "details": [],
-      "description": "Joined Dr. Mohammad Nurul Huda's lab. Built RoboNeT and walked 50+ students through \"but it worked on my machine\". Still running in the background.",
+      "description": "Joined Dr. Mohammad Nurul Huda's lab. Built RoboNeT and walked 50+ students through \"but it worked on my machine\". Merged back into main in 2026.",
       "id": 4,
       "sort_order": 4
     },
     {
       "title": "President, UIU Robotics Club",
-      "year": "Dec 2024 - Present",
+      "year": "Dec 2024 - 2026",
       "type": "startup",
-      "branch": null,
-      "branch_event": null,
+      "branch": "leadership",
+      "branch_event": "checkout",
       "details": [],
-      "description": "Elected President. Now answerable for 100+ members, national competitions and a worrying number of soldering irons. Most merge conflicts are human now.",
+      "description": "Elected President: 100+ members, national competitions and a worrying number of soldering irons. Handed the irons over in 2026.",
       "id": 5,
       "sort_order": 5
     },
     {
       "id": 6,
-      "branch": "campus",
+      "branch": "campus,research,leadership",
       "branch_event": "merge",
       "details": [
         {
@@ -616,7 +616,7 @@
       "branch": null,
       "branch_event": null,
       "details": [],
-      "title": "Software Engineer (Team Lead), ChargeMe",
+      "title": "Software Engineer (Team Lead), ChargeMe OPC",
       "year": "Nov 2026 - Present",
       "type": "career",
       "description": "Leading a team building EV charging infrastructure for Bangladesh, plus the app that goes with it. Finally, a job where being fully charged is the spec.",

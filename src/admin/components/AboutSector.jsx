@@ -4,8 +4,7 @@ import { usePortfolio } from "../../context/PortfolioContext";
 import { VscSave, VscCloudUpload, VscAdd, VscTrash, VscClose } from "react-icons/vsc";
 
 const defaultParagraphs = [
-  "I am an AI researcher and roboticist focused on bridging the gap between theoretical deep learning models and practical embedded hardware. My path began with microcontrollers and RC robotics in 2015, evolving into active research on deep neural architectures, adaptive ensemble modeling, and parallel robotic manipulation.",
-  "Currently serving as Undergraduate Research Assistant under Dr. Mohammad Nurul Huda and President of UIU Robotics Club, I led national-level open-source initiatives like RoboNeT while mentoring 50+ undergraduate engineering students in neural network optimization and embedded systems design.",
+  "I'm a software engineer and team lead at ChargeMe OPC, building EV charging infrastructure for Bangladesh. Before that I studied CSE at United International University, worked as an undergraduate assistant, created RoboNeT and served as President of the UIU Robotics Club.",
 ];
 
 const defaultPillars = [
@@ -42,9 +41,9 @@ export default function AboutSector() {
     title: "About Me",
     profile_image: "/assets/Aranya Kishor Das.png",
     name: "Aranya Kishor Das",
-    role: "Undergraduate Researcher & Club President",
-    affiliation: "United International University",
-    core_focus: "Deep Learning, Autonomous Robotics, Kinematics",
+    role: "Software Engineer (Team Lead)",
+    affiliation: "ChargeMe OPC",
+    core_focus: "EV Charging Platforms, Full-Stack Systems, AI & Robotics",
     location: "Dhaka, Bangladesh",
     paragraphs: defaultParagraphs,
     pillars: defaultPillars,
@@ -74,7 +73,7 @@ export default function AboutSector() {
         title: a.title || "About Me",
         profile_image: a.profile_image || "/assets/Aranya Kishor Das.png",
         name: a.name || "Aranya Kishor Das",
-        role: a.role || "Undergraduate Researcher & Club President",
+        role: a.role || "Software Engineer (Team Lead)",
         affiliation: a.affiliation || "United International University",
         core_focus: a.core_focus || "Deep Learning, Autonomous Robotics, Kinematics",
         location: a.location || "Dhaka, Bangladesh",
@@ -243,7 +242,7 @@ export default function AboutSector() {
                 className="admin-input"
                 value={formData.role}
                 onChange={handleChange}
-                placeholder="Undergraduate Researcher & Club President"
+                placeholder="Software Engineer (Team Lead)"
               />
             </div>
           </div>

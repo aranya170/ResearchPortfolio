@@ -12,8 +12,10 @@ const BRANCH_NAMES = {
   startup: "leadership",
   statistics: "data",
 };
-const LANE_COLORS = ["var(--cat-data)", "var(--cat-research)", "var(--cat-hardware)"];
-const MAX_LANES = 3;
+// Well-known branches keep a fixed colour; others take the next free one.
+const NAMED_COLORS = { campus: "var(--cat-data)", research: "var(--cat-research)", leadership: "var(--cat-hardware)" };
+const LANE_COLORS = ["var(--cat-data)", "var(--cat-research)", "var(--cat-hardware)", "var(--cat-software)"];
+const MAX_LANES = 4;
 const MAIN_X = 13;
 const LANE_GAP = 26;
 
@@ -28,20 +30,38 @@ const detailsOf = (item) => (Array.isArray(item.details) ? item.details.filter((
  *  - checkout/merge pairs: a branch that left main at `origin` and rejoined at `end`
  *  - checkout without merge, or "… – Present" milestones: still running, drawn up to HEAD
  */
+// A merge milestone may merge several branches: branch = "campus,research,leadership".
+// The first name is the branch its grouped sub-commits belong to.
+const branchList = (item) =>
+  String(item.branch || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
 function buildLanes(rows) {
   const lanes = [];
-  const add = (lane) => lanes.length < MAX_LANES && lanes.push({ ...lane, color: LANE_COLORS[lanes.length] });
+  const add = (lane) => lanes.length < MAX_LANES && lanes.push(lane);
 
   rows.forEach((item, idx) => {
     if (item.branch_event !== "checkout" || !item.branch) return;
-    const mergeIdx = rows.findIndex((r, j) => j < idx && r.branch === item.branch && r.branch_event === "merge");
-    add({ name: item.branch, origin: idx, end: mergeIdx === -1 ? 0 : mergeIdx, merged: mergeIdx !== -1, since: startYear(yearOf(item)) });
+    const name = branchList(item)[0];
+    const mergeIdx = rows.findIndex((r, j) => j < idx && r.branch_event === "merge" && branchList(r).includes(name));
+    add({ name, origin: idx, end: mergeIdx === -1 ? 0 : mergeIdx, merged: mergeIdx !== -1, since: startYear(yearOf(item)) });
   });
   rows.forEach((item, idx) => {
     if (idx === 0 || item.branch_event || !isOngoing(yearOf(item))) return;
     add({ name: typeBranch(item), origin: idx, end: 0, merged: false, since: startYear(yearOf(item)) });
   });
-  return lanes;
+
+  // Shorter branches sit closest to main so longer ones wrap around them without crossing.
+  lanes.sort((a, b) => a.origin - a.end - (b.origin - b.end));
+  const used = new Set();
+  return lanes.map((lane, k) => {
+    let color = NAMED_COLORS[lane.name];
+    if (!color || used.has(color)) color = LANE_COLORS.find((c) => !used.has(c)) || LANE_COLORS[k % LANE_COLORS.length];
+    used.add(color);
+    return { ...lane, color };
+  });
 }
 
 export default function Timeline() {
@@ -97,7 +117,9 @@ export default function Timeline() {
             const year = yearOf(item);
             const details = detailsOf(item);
             const checkoutLane = lanes.find((l) => l.origin === i);
-            const mergeLane = lanes.find((l) => l.merged && l.end === i);
+            const mergeLanes = lanes.filter((l) => l.merged && l.end === i);
+            // Sub-commits belong to the first branch the milestone names (e.g. "campus")
+            const mergeLane = mergeLanes.find((l) => l.name === branchList(item)[0]) || mergeLanes[0];
             // Sub-commits sit on the lane of the branch this milestone merges (or a running branch passing through)
             const detailLaneIdx = mergeLane
               ? lanes.indexOf(mergeLane)
@@ -160,11 +182,11 @@ export default function Timeline() {
                           <FiGitBranch aria-hidden="true" /> {lane.name} · running since {lane.since}
                         </span>
                       ))}
-                    {mergeLane && (
-                      <span className="cl-pill cl-branch" style={{ "--lane": mergeLane.color }}>
-                        <FiGitBranch aria-hidden="true" /> merge {mergeLane.name}
+                    {mergeLanes.map((lane) => (
+                      <span key={lane.name} className="cl-pill cl-branch" style={{ "--lane": lane.color }}>
+                        <FiGitBranch aria-hidden="true" /> merge {lane.name}
                       </span>
-                    )}
+                    ))}
                     {checkoutLane && (
                       <span className="cl-pill cl-branch" style={{ "--lane": checkoutLane.color }}>
                         <FiGitBranch aria-hidden="true" /> checkout {checkoutLane.name}

@@ -18,10 +18,10 @@ const Intro = () => {
   const socials = portfolio?.settings?.socials || {};
 
   const name = p.name || "Aranya Kishor Das";
-  const subtitle = p.subtitle || "AI Researcher & Robotics Lead";
+  const subtitle = p.subtitle || "Software Engineer · AI & Robotics";
   const description =
     p.description ||
-    "Undergraduate Research Assistant & President of UIU Robotics Club. Specializing in Deep Learning architectures, autonomous robotics, parallel kinematics, and full-stack systems.";
+    "Software engineer and team lead at ChargeMe OPC, building EV charging infrastructure for Bangladesh, with a background in AI and robotics research.";
   const location = portfolio.about?.location || "Dhaka, Bangladesh";
   const cvUrl = getAssetUrl(p.cv_url || "/assets/My_CV.pdf");
   const githubUrl = socials.github || "https://github.com/aranya170";

@@ -338,12 +338,15 @@ export default function TimelineSector() {
                         type="text"
                         className="admin-input"
                         value={formState.branch}
-                        onChange={(e) => setFormState({ ...formState, branch: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") })}
+                        onChange={(e) => setFormState({ ...formState, branch: e.target.value.toLowerCase().replace(/[^a-z0-9,\s-]/g, "-") })}
                         placeholder="campus"
                         maxLength={40}
                         aria-describedby="timeline-branch-help"
                       />
-                      <span className="admin-helper" id="timeline-branch-help">Lowercase letters, numbers and dashes.</span>
+                      <span className="admin-helper" id="timeline-branch-help">
+                        Lowercase letters, numbers and dashes. A merge can list several, comma-separated
+                        (<code>campus,research</code>); the first one gets the sub-commits.
+                      </span>
                     </div>
                     <div className="admin-form-group">
                       <label className="admin-label" htmlFor="timeline-branch-event">This milestone…</label>
