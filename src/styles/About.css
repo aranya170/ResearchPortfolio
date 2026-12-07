@@ -21,9 +21,10 @@
   box-shadow: var(--shadow-card);
 }
 
+/* Always a square, at every width; the image is cropped to fill it */
 .dossier-photo {
   width: 100%;
-  height: 240px;
+  aspect-ratio: 1 / 1;
   border-radius: var(--radius-sm);
   overflow: hidden;
   margin-bottom: 16px;
@@ -34,6 +35,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: 50% 22%; /* keep the face in frame when cropping */
   display: block;
   transition: transform 0.4s var(--ease-spring);
 }
@@ -172,7 +174,10 @@
   .pillars-grid {
     grid-template-columns: 1fr;
   }
+  /* Single-column layout: keep the square from growing to the full card width */
   .dossier-photo {
-    height: 200px;
+    max-width: 360px;
+    margin-left: auto;
+    margin-right: auto;
   }
 }

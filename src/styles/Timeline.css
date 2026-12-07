@@ -297,7 +297,8 @@
 
 @media (max-width: 900px) {
   .changelog-layout {
-    grid-template-columns: 1fr;
+    /* minmax(0, 1fr): let the column shrink below its widest pill instead of overflowing */
+    grid-template-columns: minmax(0, 1fr);
     gap: 28px;
   }
   .changelog-intro {
@@ -314,5 +315,22 @@
   }
   .changelog-desc {
     font-size: 14.5px;
+  }
+}
+
+/* Long branch pills ("research · running since 2024") wrap on narrow screens instead of
+   pushing the page wider than the phone. */
+.changelog-body,
+.changelog-meta {
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .cl-pill {
+    height: auto;
+    min-height: 26px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    white-space: normal;
+    line-height: 1.3;
   }
 }
